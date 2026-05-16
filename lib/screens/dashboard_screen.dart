@@ -12,16 +12,17 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<ExpenseProvider>(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text('Dashboard', style: Theme.of(context).textTheme.titleLarge),
         actions: [
           IconButton(
-            icon: const Icon(Iconsax.notification, color: AppTheme.textMain),
+            icon: Icon(Iconsax.notification, color: isDark ? AppTheme.textMainDark : AppTheme.textMainLight),
             onPressed: () {},
           ),
           const SizedBox(width: 8),
@@ -42,10 +43,18 @@ class DashboardScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppTheme.cardColor,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(24),
                 ),
-                child: const DashboardChart(),
+                child: Column(
+                  children: [
+                    const FlowLineChart(),
+                    const SizedBox(height: 30),
+                    Text('Category Breakdown', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 16),
+                    const CategoryPieChart(),
+                  ],
+                ),
               ),
               const SizedBox(height: 30),
               Row(
@@ -73,7 +82,7 @@ class DashboardScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppTheme.cardColor,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -93,7 +102,7 @@ class DashboardScreen extends StatelessWidget {
                 child: Text(
                   period.name.toUpperCase(),
                   style: TextStyle(
-                    color: isSelected ? Colors.white : AppTheme.textSecondary,
+                    color: isSelected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight),
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                   ),
                 ),
@@ -142,7 +151,7 @@ class DashboardScreen extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppTheme.cardColor,
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
@@ -201,7 +210,7 @@ class _SummaryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppTheme.cardColor,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(

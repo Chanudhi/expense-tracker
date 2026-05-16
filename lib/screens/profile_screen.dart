@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
+import 'package:provider/provider.dart';
 import '../theme.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -7,8 +8,11 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = Provider.of<ThemeProvider>(context);
+    final isDark = themeProvider.isDarkMode;
+
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -57,19 +61,21 @@ class ProfileScreen extends StatelessWidget {
             const SizedBox(height: 40),
             
             _buildSectionHeader('Preferences', context),
-            _buildSettingsTile(Iconsax.moon, 'Dark Mode', trailing: Switch(
-              value: true,
-              onChanged: (val) {},
+            _buildSettingsTile(Iconsax.moon, 'Dark Mode', context, trailing: Switch(
+              value: isDark,
+              onChanged: (val) {
+                themeProvider.toggleTheme();
+              },
               activeThumbColor: AppTheme.primary,
             )),
-            _buildSettingsTile(Iconsax.notification, 'Notifications'),
-            _buildSettingsTile(Iconsax.global, 'Language', trailing: const Text('English', style: TextStyle(color: AppTheme.textSecondary))),
+            _buildSettingsTile(Iconsax.notification, 'Notifications', context),
+            _buildSettingsTile(Iconsax.global, 'Language', context, trailing: const Text('English', style: TextStyle(color: Colors.grey))),
             
             const SizedBox(height: 30),
             _buildSectionHeader('Account', context),
-            _buildSettingsTile(Iconsax.wallet, 'My Wallets'),
-            _buildSettingsTile(Iconsax.lock, 'Security'),
-            _buildSettingsTile(Iconsax.document_download, 'Export Data'),
+            _buildSettingsTile(Iconsax.wallet, 'My Wallets', context),
+            _buildSettingsTile(Iconsax.lock, 'Security', context),
+            _buildSettingsTile(Iconsax.document_download, 'Export Data', context),
             
             const SizedBox(height: 40),
           ],
@@ -85,18 +91,20 @@ class ProfileScreen extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: Text(
           title,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(color: AppTheme.textSecondary, fontSize: 16),
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).textTheme.bodyMedium?.color, fontSize: 16),
         ),
       ),
     );
   }
 
-  Widget _buildSettingsTile(IconData icon, String title, {Widget? trailing}) {
+  Widget _buildSettingsTile(IconData icon, String title, BuildContext context, {Widget? trailing}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppTheme.cardColor,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -111,10 +119,10 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(width: 16),
           Expanded(
-            child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 16)),
+            child: Text(title, style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 16)),
           ),
           if (trailing != null) trailing
-          else const Icon(Icons.arrow_forward_ios, color: AppTheme.textSecondary, size: 16),
+          else Icon(Icons.arrow_forward_ios, color: isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight, size: 16),
         ],
       ),
     );

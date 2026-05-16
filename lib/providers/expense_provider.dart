@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../models/transaction.dart';
 
 enum TimePeriod { weekly, monthly, annual }
@@ -25,9 +27,23 @@ class ExpenseProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  void addTransaction(AppTransaction tx) {
+  void addTransaction(AppTransaction tx) async {
     _transactions.add(tx);
     notifyListeners();
+    
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        await FirebaseFirestore.instance.collection('transactions').doc(tx.id).set({
+          'title': tx.title,
+          'amount': tx.amount,
+          'date': tx.date.toIso8601String(),
+          'type': tx.type.name,
+          'category': tx.category.name,
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to save to Firestore: $e');
+    }
   }
 
   List<AppTransaction> get _filteredTransactions {
@@ -46,18 +62,18 @@ class ExpenseProvider with ChangeNotifier {
   double get totalIncome {
     return _filteredTransactions
         .where((tx) => tx.type == TransactionType.income && tx.category != TransactionCategory.savings)
-        .fold(0.0, (sum, tx) => sum + tx.amount);
+        .fold(0.0, (acc, tx) => acc + tx.amount);
   }
 
   double get totalExpense {
     return _filteredTransactions
         .where((tx) => tx.type == TransactionType.expense)
-        .fold(0.0, (sum, tx) => sum + tx.amount);
+        .fold(0.0, (acc, tx) => acc + tx.amount);
   }
 
   double get totalSavings {
     return _filteredTransactions
         .where((tx) => tx.category == TransactionCategory.savings)
-        .fold(0.0, (sum, tx) => sum + tx.amount);
+        .fold(0.0, (acc, tx) => acc + tx.amount);
   }
 }
