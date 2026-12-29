@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/goal.dart';
 import '../models/insights.dart';
 import '../models/recurring.dart';
 import '../models/transaction.dart';
@@ -40,6 +41,7 @@ class ExpenseProvider with ChangeNotifier {
   static const _hideKey = 'hide_amounts';
   static const _recurringKey = 'recurring_v1';
   static const _onboardedKey = 'onboarded';
+  static const _goalsKey = 'goals_v1';
 
   final SharedPreferences _prefs;
   final DateTime Function() _clock;
@@ -50,6 +52,7 @@ class ExpenseProvider with ChangeNotifier {
   String _currency = 'Rs';
   Map<TransactionCategory, double> _budgets = {};
   List<RecurringRule> _rules = [];
+  List<SavingsGoal> _goals = [];
 
   // ---------- state ----------
 
@@ -99,6 +102,14 @@ class ExpenseProvider with ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Could not read repeating payments: $e');
+    }
+    try {
+      final g = _prefs.getString(_goalsKey);
+      if (g != null) {
+        _goals = (jsonDecode(g) as List).map(SavingsGoal.tryFromJson).whereType<SavingsGoal>().toList();
+      }
+    } catch (e) {
+      debugPrint('Could not read goals: $e');
     }
     final raw = _prefs.getString(_txKey);
     if (raw != null) {
@@ -212,6 +223,51 @@ class ExpenseProvider with ChangeNotifier {
     return n;
   }
 
+  // ---------- savings goals ----------
+
+  List<SavingsGoal> get goals => List.unmodifiable(_goals);
+
+  Future<void> _saveGoals() => _prefs.setString(_goalsKey, jsonEncode(_goals.map((g) => g.toJson()).toList()));
+
+  Future<void> addGoal(String name, double target) async {
+    final n = name.trim();
+    if (n.isEmpty || target <= 0 || target.isNaN || target.isInfinite) return;
+    _goals.add(SavingsGoal(id: 'g${_clock().microsecondsSinceEpoch}', name: n, target: double.parse(target.toStringAsFixed(2))));
+    notifyListeners();
+    await _saveGoals();
+  }
+
+  /// Puts money towards a goal and records it as a Savings transaction, so
+  /// the balance on Home stays honest. Returns the updated goal, or null if
+  /// the goal or amount is invalid.
+  Future<SavingsGoal?> contributeToGoal(String goalId, double amount) async {
+    final i = _goals.indexWhere((g) => g.id == goalId);
+    if (i < 0 || amount <= 0 || amount.isNaN || amount.isInfinite) return null;
+    final clean = double.parse(amount.toStringAsFixed(2));
+    final goal = _goals[i].withSaved(double.parse((_goals[i].saved + clean).toStringAsFixed(2)));
+    _goals[i] = goal;
+    final now = _clock();
+    _transactions.add(AppTransaction(
+      id: 'gc_${goal.id}_${now.microsecondsSinceEpoch}',
+      title: 'Saving for ${goal.name}',
+      amount: clean,
+      date: now,
+      type: TransactionType.savings,
+      category: TransactionCategory.savings,
+    ));
+    _sort();
+    notifyListeners();
+    await Future.wait([_saveGoals(), _saveTransactions()]);
+    return goal;
+  }
+
+  /// Removes the goal. The savings transactions you made for it stay.
+  Future<void> deleteGoal(String id) async {
+    _goals.removeWhere((g) => g.id == id);
+    notifyListeners();
+    await _saveGoals();
+  }
+
   // ---------- backup & restore ----------
 
   static const _backupApp = 'pennyfox';
@@ -225,6 +281,7 @@ class ExpenseProvider with ChangeNotifier {
         'currency': _currency,
         'budgets': {for (final e in _budgets.entries) e.key.name: e.value},
         'recurring': _rules.map((r) => r.toJson()).toList(),
+        'goals': _goals.map((g) => g.toJson()).toList(),
         'transactions': _transactions.map((t) => t.toJson()).toList(),
       });
 
@@ -249,6 +306,7 @@ class ExpenseProvider with ChangeNotifier {
       throw const FormatException('No readable transactions in that backup.');
     }
     final rules = ((data['recurring'] as List?) ?? const []).map(RecurringRule.tryFromJson).whereType<RecurringRule>().toList();
+    final goals = ((data['goals'] as List?) ?? const []).map(SavingsGoal.tryFromJson).whereType<SavingsGoal>().toList();
     final budgets = <TransactionCategory, double>{};
     try {
       for (final e in ((data['budgets'] as Map?) ?? const {}).entries) {
@@ -263,6 +321,7 @@ class ExpenseProvider with ChangeNotifier {
     _transactions = txs;
     _sort();
     _rules = rules;
+    _goals = goals;
     _budgets = budgets;
     final name = data['name'];
     if (name is String) _userName = name.trim();
@@ -272,6 +331,7 @@ class ExpenseProvider with ChangeNotifier {
     await Future.wait([
       _saveTransactions(),
       _saveRules(),
+      _saveGoals(),
       _prefs.setString(_budgetsKey, jsonEncode({for (final e in _budgets.entries) e.key.name: e.value})),
       _prefs.setString(_nameKey, _userName),
       _prefs.setString(_currencyKey, _currency),
@@ -299,6 +359,8 @@ class ExpenseProvider with ChangeNotifier {
     await _prefs.remove(_budgetsKey);
     _rules.clear();
     await _prefs.remove(_recurringKey);
+    _goals.clear();
+    await _prefs.remove(_goalsKey);
     notifyListeners();
     await _saveTransactions();
   }

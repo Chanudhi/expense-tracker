@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/cute_popups.dart';
 import '../widgets/fox_mascot.dart';
 import 'budgets_screen.dart';
+import 'goals_screen.dart';
 import 'lock_settings_screen.dart';
 import 'recurring_screen.dart';
 
@@ -122,6 +123,9 @@ class ProfileScreen extends StatelessWidget {
                 trailing: Switch(value: p.hideAmounts, onChanged: p.setHideAmounts)),
             const SizedBox(height: 30),
             _header('Data (stored only on this device)', context),
+            _tile(Icons.flag_outlined, 'Savings goals', context,
+                trailing: Text('${p.goals.length}', style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GoalsScreen()))),
             _tile(Icons.repeat_rounded, 'Repeating payments', context,
                 trailing: Text('${p.recurringRules.length}', style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w700)),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecurringScreen()))),

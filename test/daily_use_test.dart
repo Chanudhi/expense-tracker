@@ -8,6 +8,7 @@ AppTransaction tx(String id, double amt, DateTime d, {TransactionCategory c = Tr
     AppTransaction(id: id, title: c.label, amount: amt, date: d, type: c.type, category: c, note: note);
 
 void main() {
+  group('goals', goalTests);
   late DateTime now;
   late SharedPreferences prefs;
   ExpenseProvider make() => ExpenseProvider(prefs, clock: () => now);
@@ -133,5 +134,70 @@ void main() {
     final existing = make();
     await existing.addTransaction(tx('a', 1, now));
     expect(make().needsOnboarding, false); // existing user, no tour
+  });
+}
+
+void goalTests() {
+  late DateTime now;
+  late SharedPreferences prefs;
+  ExpenseProvider make() => ExpenseProvider(prefs, clock: () => now);
+
+  setUp(() async {
+    now = DateTime(2026, 7, 15, 12);
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
+
+  test('a goal fills up, records savings, and reaches its target', () async {
+    final p = make();
+    await p.addGoal('  New phone ', 50000);
+    final id = p.goals.single.id;
+    expect(p.goals.single.name, 'New phone');
+
+    var g = (await p.contributeToGoal(id, 20000))!;
+    expect(g.progress, closeTo(0.4, 1e-9));
+    expect(g.reached, false);
+    expect(p.totalSavings, 20000); // shows up in Home as saved money
+    expect(p.balance, -20000);
+
+    g = (await p.contributeToGoal(id, 30000))!;
+    expect(g.reached, true);
+    expect(g.progress, 1.0);
+    expect(g.remaining, 0);
+  });
+
+  test('bad goals and contributions are ignored', () async {
+    final p = make();
+    await p.addGoal('', 100);
+    await p.addGoal('x', 0);
+    await p.addGoal('x', -5);
+    expect(p.goals, isEmpty);
+    await p.addGoal('Trip', 1000);
+    final id = p.goals.single.id;
+    expect(await p.contributeToGoal(id, 0), isNull);
+    expect(await p.contributeToGoal(id, -3), isNull);
+    expect(await p.contributeToGoal('nope', 10), isNull);
+    expect(p.transactions, isEmpty);
+  });
+
+  test('goals persist, survive backup, and deleting one keeps its savings history', () async {
+    final p = make();
+    await p.addGoal('Trip', 1000);
+    await p.contributeToGoal(p.goals.single.id, 250);
+    expect(make().goals.single.saved, 250);
+
+    final backup = p.toBackupJson();
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    final q = make();
+    await q.restoreFromBackup(backup);
+    expect(q.goals.single.name, 'Trip');
+    expect(q.goals.single.saved, 250);
+
+    await q.deleteGoal(q.goals.single.id);
+    expect(q.goals, isEmpty);
+    expect(q.transactions.length, 1);
+    await q.clearAll();
+    expect(make().goals, isEmpty);
   });
 }
