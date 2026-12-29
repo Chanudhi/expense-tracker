@@ -36,7 +36,17 @@ class DashboardScreen extends StatelessWidget {
             children: [
               FadeSlideIn(
                 index: i++,
-                child: Text(_greeting(provider.userName), style: AppTheme.heading(main, 26, 600)),
+                child: Row(children: [
+                  Expanded(child: Text(_greeting(provider.userName), style: AppTheme.heading(main, 26, 600))),
+                  IconButton(
+                    tooltip: provider.hideAmounts ? 'Show amounts' : 'Hide amounts',
+                    onPressed: () => provider.setHideAmounts(!provider.hideAmounts),
+                    icon: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: Icon(provider.hideAmounts ? Icons.visibility_off_rounded : Icons.visibility_rounded, key: ValueKey(provider.hideAmounts), color: AppTheme.primary),
+                    ),
+                  ),
+                ]),
               ),
               const SizedBox(height: 12),
               FadeSlideIn(index: i++, child: _FoxCard(provider: provider)),

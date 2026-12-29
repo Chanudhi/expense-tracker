@@ -36,6 +36,7 @@ class ExpenseProvider with ChangeNotifier {
   static const _nameKey = 'user_name';
   static const _currencyKey = 'currency';
   static const _budgetsKey = 'budgets_v1';
+  static const _hideKey = 'hide_amounts';
 
   final SharedPreferences _prefs;
   final DateTime Function() _clock;
@@ -53,6 +54,14 @@ class ExpenseProvider with ChangeNotifier {
   TimePeriod get selectedPeriod => _selectedPeriod;
   String get userName => _userName;
   String get currency => _currency;
+
+  /// Privacy mode: amounts show as dots.
+  bool get hideAmounts => _prefs.getBool(_hideKey) ?? false;
+
+  Future<void> setHideAmounts(bool on) async {
+    await _prefs.setBool(_hideKey, on);
+    notifyListeners();
+  }
 
   /// Monthly spending limits by expense category.
   Map<TransactionCategory, double> get budgets => Map.unmodifiable(_budgets);
@@ -151,7 +160,9 @@ class ExpenseProvider with ChangeNotifier {
 
   // ---------- formatting ----------
 
-  String money(double amount) =>
+  String money(double amount) => hideAmounts
+      ? '$_currency ••••'
+      :
       NumberFormat.currency(symbol: '$_currency ', decimalDigits: 2).format(amount);
 
   // ---------- periods (calendar based) ----------

@@ -86,7 +86,7 @@ class FlowLineChart extends StatelessWidget {
                 showTitles: true,
                 reservedSize: 36,
                 interval: maxY / 4,
-                getTitlesWidget: (value, meta) => value == meta.max
+                getTitlesWidget: (value, meta) => (value == meta.max || provider.hideAmounts)
                     ? const SizedBox.shrink()
                     : Text(compact(value), style: TextStyle(color: textColor, fontSize: 10)),
               ),

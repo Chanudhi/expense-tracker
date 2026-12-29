@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'providers/expense_provider.dart';
+import 'providers/lock_controller.dart';
 import 'providers/nav_controller.dart';
 import 'screens/main_screen.dart';
 import 'screens/splash_screen.dart';
 import 'theme.dart';
+import 'widgets/lock_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +23,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => ExpenseProvider(prefs)),
         ChangeNotifierProvider(create: (_) => ThemeProvider(prefs)),
         ChangeNotifierProvider(create: (_) => NavController()),
+        ChangeNotifierProvider(create: (_) => LockController(prefs)),
       ],
       child: const MyApp(),
     ),
@@ -50,7 +53,7 @@ class MyApp extends StatelessWidget {
             systemNavigationBarIconBrightness: icons,
             systemNavigationBarContrastEnforced: false,
           ),
-          child: child!,
+          child: LockGate(child: child!),
         );
       },
       home: const SplashGate(),

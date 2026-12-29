@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 import 'package:provider/provider.dart';
 import '../providers/expense_provider.dart';
+import '../providers/lock_controller.dart';
 import '../theme.dart';
 import '../widgets/cute_popups.dart';
 import '../widgets/fox_mascot.dart';
 import 'budgets_screen.dart';
+import 'lock_settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -84,6 +86,14 @@ class ProfileScreen extends StatelessWidget {
                 trailing: Switch(value: theme.isDarkMode, onChanged: (_) => theme.toggleTheme(), activeThumbColor: AppTheme.primary)),
             _tile(Iconsax.chart, 'Monthly budgets', context, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BudgetsScreen()))),
             _tile(Iconsax.dollar_circle, 'Currency', context, trailing: Text(p.currency, style: const TextStyle(color: Colors.grey)), onTap: () => _pickCurrency(context, p)),
+            const SizedBox(height: 30),
+            _header('Privacy & security', context),
+            _tile(Icons.lock_outline_rounded, 'App lock & biometrics', context,
+                trailing: Text(context.watch<LockController>().enabled ? 'On' : 'Off',
+                    style: TextStyle(color: context.watch<LockController>().enabled ? AppTheme.accent : Colors.grey, fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LockSettingsScreen()))),
+            _tile(Icons.visibility_off_outlined, 'Hide amounts', context,
+                trailing: Switch(value: p.hideAmounts, onChanged: p.setHideAmounts)),
             const SizedBox(height: 30),
             _header('Data (stored only on this device)', context),
             _tile(Iconsax.document_download, 'Export as CSV', context, onTap: () => _export(context, p)),
