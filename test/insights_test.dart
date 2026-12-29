@@ -9,6 +9,7 @@ InsightsReport report(List<AppTransaction> txs, Map<TransactionCategory, double>
     InsightsReport.compute(transactions: txs, budgets: budgets, now: now, fmt: (v) => v.toStringAsFixed(0));
 
 void main() {
+  rentTest();
   final now = DateTime(2026, 7, 15); // 31-day month, day 15
 
   test('projects month-end spend from the daily pace', () {
@@ -50,5 +51,21 @@ void main() {
     final r = report([tx('food', 100, TransactionCategory.food, DateTime(2026, 7, 2))],
         {TransactionCategory.food: 120}, DateTime(2026, 7, 2));
     expect(r.tips.where((t) => t.text.contains('runs out')), isEmpty);
+  });
+}
+
+void rentTest() {
+  test('fixed costs like rent are not scaled up by the daily pace', () {
+    final now = DateTime(2026, 7, 15);
+    final r = InsightsReport.compute(
+      transactions: [
+        AppTransaction(id: 'r', title: 'r', amount: 1000, date: DateTime(2026, 7, 1), type: TransactionType.expense, category: TransactionCategory.rent),
+        AppTransaction(id: 'f', title: 'f', amount: 150, date: DateTime(2026, 7, 5), type: TransactionType.expense, category: TransactionCategory.food),
+      ],
+      budgets: {},
+      now: now,
+      fmt: (v) => v.toStringAsFixed(0),
+    );
+    expect(r.projectedSpend, closeTo(1000 + 150 / 15 * 31, 0.01)); // 1310, not 2383
   });
 }

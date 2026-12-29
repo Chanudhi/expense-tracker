@@ -20,6 +20,8 @@ class BudgetStatus {
 
 /// Forecast and tips for the *current calendar month*, computed from your
 /// own transactions. Everything here is a simple estimate, not financial advice.
+const _fixedCosts = {TransactionCategory.rent, TransactionCategory.loan, TransactionCategory.bills};
+
 class InsightsReport {
   final double income, spent, saved;
   final int daysElapsed, daysInMonth;
@@ -87,7 +89,12 @@ class InsightsReport {
     final catNow = byCat(thisMonth);
     final catLast = byCat(lastMonth);
 
-    final projected = elapsed == 0 ? 0.0 : spent / elapsed * dim;
+    // Fixed monthly costs (rent, loan, bills) are paid once, so they are not
+    // scaled up by the daily pace; only everyday spending is.
+    final fixedSpent = thisMonth
+        .where((t) => t.type == TransactionType.expense && _fixedCosts.contains(t.category))
+        .fold(0.0, (a, t) => a + t.amount);
+    final projected = elapsed == 0 ? 0.0 : fixedSpent + (spent - fixedSpent) / elapsed * dim;
     final projectedBalance = income > 0 ? income - projected - saved : null;
     final remaining = income - spent - saved;
     final safePerDay = (income > 0 && left > 0 && remaining > 0) ? remaining / left : null;
@@ -136,7 +143,7 @@ class InsightsReport {
       var worstRise = 0.0;
       catNow.forEach((cat, v) {
         final last = catLast[cat] ?? 0;
-        if (last <= 0) return;
+        if (last <= 0 || _fixedCosts.contains(cat)) return;
         final rise = v / elapsed * dim / last - 1;
         if (rise > worstRise) {
           worstRise = rise;
@@ -165,6 +172,9 @@ class InsightsReport {
       if (rate >= 0.2) {
         tips.add(Insight(InsightLevel.good, Icons.savings_outlined,
             "You've saved ${(rate * 100).round()}% of your income. Great habit!"));
+      } else if (rate >= 0.1) {
+        tips.add(Insight(InsightLevel.info, Icons.savings_outlined,
+            "You've saved ${(rate * 100).round()}% of your income. Aiming for 20% would add ${fmt(income * 0.2 - saved)} more."));
       } else {
         tips.add(Insight(InsightLevel.info, Icons.savings_outlined,
             'Try putting 10% of your income (${fmt(income * 0.1)}) into savings as soon as you are paid.'));
