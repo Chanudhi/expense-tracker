@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/insights.dart';
 import '../models/transaction.dart';
 
 enum TimePeriod { weekly, monthly, annual }
@@ -34,6 +35,7 @@ class ExpenseProvider with ChangeNotifier {
   static const _txKey = 'transactions_v1';
   static const _nameKey = 'user_name';
   static const _currencyKey = 'currency';
+  static const _budgetsKey = 'budgets_v1';
 
   final SharedPreferences _prefs;
   final DateTime Function() _clock;
@@ -42,6 +44,7 @@ class ExpenseProvider with ChangeNotifier {
   TimePeriod _selectedPeriod = TimePeriod.monthly;
   String _userName = '';
   String _currency = 'Rs';
+  Map<TransactionCategory, double> _budgets = {};
 
   // ---------- state ----------
 
@@ -51,9 +54,31 @@ class ExpenseProvider with ChangeNotifier {
   String get userName => _userName;
   String get currency => _currency;
 
+  /// Monthly spending limits by expense category.
+  Map<TransactionCategory, double> get budgets => Map.unmodifiable(_budgets);
+
+  /// Forecast, budget status and tips for the current calendar month.
+  InsightsReport get insights => InsightsReport.compute(
+        transactions: _transactions,
+        budgets: _budgets,
+        now: _clock(),
+        fmt: money,
+      );
+
   void _load() {
     _userName = _prefs.getString(_nameKey) ?? '';
     _currency = _prefs.getString(_currencyKey) ?? 'Rs';
+    try {
+      final b = _prefs.getString(_budgetsKey);
+      if (b != null) {
+        _budgets = {
+          for (final e in (jsonDecode(b) as Map<String, dynamic>).entries)
+            TransactionCategory.values.byName(e.key): (e.value as num).toDouble(),
+        };
+      }
+    } catch (e) {
+      debugPrint('Could not read budgets: $e');
+    }
     final raw = _prefs.getString(_txKey);
     if (raw != null) {
       try {
@@ -95,8 +120,21 @@ class ExpenseProvider with ChangeNotifier {
 
   Future<void> clearAll() async {
     _transactions.clear();
+    _budgets.clear();
+    await _prefs.remove(_budgetsKey);
     notifyListeners();
     await _saveTransactions();
+  }
+
+  /// Set a monthly limit for an expense category. null or 0 removes it.
+  Future<void> setBudget(TransactionCategory category, double? limit) async {
+    if (limit == null || limit <= 0) {
+      _budgets.remove(category);
+    } else {
+      _budgets[category] = double.parse(limit.toStringAsFixed(2));
+    }
+    notifyListeners();
+    await _prefs.setString(_budgetsKey, jsonEncode({for (final e in _budgets.entries) e.key.name: e.value}));
   }
 
   Future<void> setUserName(String name) async {

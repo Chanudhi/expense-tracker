@@ -71,7 +71,7 @@ class _FoxMascotState extends State<FoxMascot> with TickerProviderStateMixin {
             child: SizedBox(
               width: widget.size,
               height: widget.size,
-              child: CustomPaint(painter: _FoxPainter(t, widget.mood)),
+              child: CustomPaint(painter: FoxPainter(t, widget.mood)),
             ),
           );
         },
@@ -80,10 +80,11 @@ class _FoxMascotState extends State<FoxMascot> with TickerProviderStateMixin {
   }
 }
 
-class _FoxPainter extends CustomPainter {
+class FoxPainter extends CustomPainter {
+  final bool ledge;
   final double t;
   final FoxMood mood;
-  _FoxPainter(this.t, this.mood);
+  FoxPainter(this.t, this.mood, {this.ledge = true});
 
   static const _orangeHi = Color(0xFFFFBE6B);
   static const _orange = Color(0xFFF58220);
@@ -256,14 +257,16 @@ class _FoxPainter extends CustomPainter {
     }
 
     // ---- ledge ----
-    canvas.drawLine(
-      const Offset(8, 165),
-      const Offset(192, 165),
-      Paint()
-        ..color = const Color(0xFF5A2E22)
-        ..strokeWidth = 4
-        ..strokeCap = StrokeCap.round,
-    );
+    if (ledge) {
+      canvas.drawLine(
+        const Offset(8, 165),
+        const Offset(192, 165),
+        Paint()
+          ..color = const Color(0xFF5A2E22)
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
     // ---- left paw resting on the ledge ----
     final paw = Rect.fromCenter(center: const Offset(66, 160), width: 30, height: 18);
@@ -280,17 +283,21 @@ class _FoxPainter extends CustomPainter {
     canvas.save();
     canvas.translate(166, 160);
     canvas.rotate(0.35 + 0.28 * wave);
-    final arm = RRect.fromLTRBR(-11, -58, 11, 4, const Radius.circular(11));
-    canvas.drawRRect(arm, Paint()..shader = ui.Gradient.linear(const Offset(0, 0), const Offset(0, -58), [_orange, _orangeLo, _brown], [0, .5, 1]));
-    canvas.drawRRect(
-      RRect.fromLTRBR(-8, -56, -3, -10, const Radius.circular(3)),
-      Paint()..color = Colors.white.withAlpha(60),
-    );
-    final pad = Paint()..color = Colors.white;
-    canvas.drawOval(Rect.fromCenter(center: const Offset(0, -46), width: 12, height: 10), pad);
+    final arm = Path()
+      ..moveTo(-12, 6)
+      ..cubicTo(-12, -14, -10, -30, -8, -40)
+      ..lineTo(8, -40)
+      ..cubicTo(10, -30, 12, -14, 12, 6)
+      ..close();
+    canvas.drawPath(arm, Paint()..shader = ui.Gradient.linear(const Offset(-12, 0), const Offset(12, 0), [_orangeHi, _orange, _orangeLo], [0, .45, 1]));
+    // round paw
+    canvas.drawCircle(const Offset(0, -46), 14, Paint()..shader = _radial(const Offset(-4, -50), 18, [const Color(0xFFB36E55), _brown, _brownDark], [0, .55, 1]));
+    final pad = Paint()..color = const Color(0xFFFFF3E8);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(0, -43), width: 11, height: 9), pad);
     for (final dx in [-6.0, 0.0, 6.0]) {
-      canvas.drawCircle(Offset(dx, -54 + (dx == 0 ? -2 : 0)), 2.4, pad);
+      canvas.drawCircle(Offset(dx, -52 + (dx == 0 ? -2 : 0)), 2.5, pad);
     }
+    canvas.drawCircle(const Offset(-5, -52), 4, Paint()..color = Colors.white.withAlpha(45)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
     canvas.restore();
 
     // ---- floating heart (happy) or sweat drop (worried) ----
@@ -319,5 +326,5 @@ class _FoxPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_FoxPainter old) => old.t != t || old.mood != mood;
+  bool shouldRepaint(FoxPainter old) => old.t != t || old.mood != mood;
 }

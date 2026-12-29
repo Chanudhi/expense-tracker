@@ -4,6 +4,7 @@ import '../providers/expense_provider.dart';
 import '../theme.dart';
 import '../widgets/dashboard_chart.dart';
 import '../widgets/fox_mascot.dart';
+import '../widgets/insights_section.dart';
 import '../widgets/transaction_tile.dart';
 import 'all_transactions_screen.dart';
 
@@ -49,6 +50,8 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(child: _StatCard(title: 'Saved', amount: provider.money(provider.totalSavings), icon: Icons.savings_outlined, color: AppTheme.primary)),
               ]),
+              const SizedBox(height: 30),
+              InsightsSection(provider: provider),
               const SizedBox(height: 30),
               Text('Analytics', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
@@ -225,6 +228,10 @@ class _FoxCard extends StatelessWidget {
     };
     if (provider.transactions.isEmpty) {
       return (FoxMood.happy, 'Hi$name! Tap Add to record your first transaction.');
+    }
+    final over = provider.insights.budgets.where((b) => b.ratio >= 1).toList();
+    if (over.isNotEmpty) {
+      return (FoxMood.worried, 'Oh no$name, your ${over.first.category.label} budget is used up this month.');
     }
     if (provider.balance < 0) {
       return (FoxMood.worried, 'Careful$name, you are over by ${provider.money(-provider.balance)} this $word.');

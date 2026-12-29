@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
 import '../widgets/fox_mascot.dart';
+import 'budgets_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -54,7 +55,7 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete all data?'),
-        content: const Text('This permanently removes every transaction on this device.'),
+        content: const Text('This permanently removes every transaction and budget on this device.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: AppTheme.expense))),
@@ -96,6 +97,7 @@ class ProfileScreen extends StatelessWidget {
             _header('Preferences', context),
             _tile(Iconsax.moon, 'Dark Mode', context,
                 trailing: Switch(value: theme.isDarkMode, onChanged: (_) => theme.toggleTheme(), activeThumbColor: AppTheme.primary)),
+            _tile(Iconsax.chart, 'Monthly budgets', context, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BudgetsScreen()))),
             _tile(Iconsax.dollar_circle, 'Currency', context, trailing: Text(p.currency, style: const TextStyle(color: Colors.grey)), onTap: () => _pickCurrency(context, p)),
             const SizedBox(height: 30),
             _header('Data (stored only on this device)', context),
