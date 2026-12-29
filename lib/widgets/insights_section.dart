@@ -7,7 +7,7 @@ import '../theme.dart';
 
 Color _levelColor(InsightLevel l) => switch (l) {
       InsightLevel.warn => AppTheme.warning,
-      InsightLevel.info => AppTheme.primary,
+      InsightLevel.info => AppTheme.savings,
       InsightLevel.good => AppTheme.accent,
     };
 
@@ -19,21 +19,20 @@ class InsightsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = provider.insights;
-    final card = Theme.of(context).cardColor;
     final muted = Theme.of(context).textTheme.bodyMedium;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Forecast & Tips', style: Theme.of(context).textTheme.titleLarge),
+        Text('Forecast & tips', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 4),
         Text('Based on ${DateFormat('MMMM').format(DateTime.now())} so far · estimates only', style: muted?.copyWith(fontSize: 12)),
         const SizedBox(height: 12),
         if (!r.hasData)
-          _box(card, Text('Add a few transactions and the fox will predict your month-end and suggest ways to save.', style: muted))
+          _box(context, Text('Add a few transactions and the fox will predict your month-end and suggest ways to save.', style: muted))
         else ...[
           _box(
-            card,
+            context,
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -61,7 +60,7 @@ class InsightsSection extends StatelessWidget {
           if (r.tips.isNotEmpty) ...[
             const SizedBox(height: 12),
             _box(
-              card,
+              context,
               Column(children: [
                 for (var i = 0; i < r.tips.length; i++) ...[
                   if (i > 0) const SizedBox(height: 14),
@@ -84,10 +83,10 @@ class InsightsSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         if (r.budgets.isEmpty)
-          _box(card, Text('Set monthly limits for categories like Food or Travel to get alerts before you overspend.', style: muted))
+          _box(context, Text('Set monthly limits for categories like Food or Travel to get alerts before you overspend.', style: muted))
         else
           _box(
-            card,
+            context,
             Column(children: [
               for (var i = 0; i < r.budgets.length; i++) ...[
                 if (i > 0) const SizedBox(height: 14),
@@ -99,10 +98,10 @@ class InsightsSection extends StatelessWidget {
     );
   }
 
-  Widget _box(Color color, Widget child) => Container(
+  Widget _box(BuildContext context, Widget child) => Container(
         width: double.infinity,
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
+        decoration: AppTheme.soft(context, 24),
         child: child,
       );
 

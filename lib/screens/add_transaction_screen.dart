@@ -4,9 +4,13 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:iconsax/iconsax.dart';
 import '../providers/expense_provider.dart';
+import '../providers/nav_controller.dart';
 import '../theme.dart';
 import '../models/transaction.dart';
 import '../widgets/transaction_tile.dart' show typeColor;
+import '../widgets/anim.dart';
+import '../widgets/cute_popups.dart';
+import '../widgets/fox_mascot.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   const AddTransactionScreen({super.key});
@@ -29,9 +33,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     super.dispose();
   }
 
-  void _snack(String msg) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(msg)));
+  bool _saving = false;
+
+  void _snack(String msg, {FoxMood mood = FoxMood.happy}) => showFoxSnack(context, msg, mood: mood);
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -46,25 +50,34 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   Future<void> _submit() async {
     final amount = double.tryParse(_amountController.text.trim().replaceAll(',', '.'));
     if (amount == null || amount <= 0) {
-      _snack('Please enter a valid amount.');
+      _snack('Hmm, that amount does not look right.', mood: FoxMood.worried);
       return;
     }
     final title = _titleController.text.trim();
     final provider = context.read<ExpenseProvider>();
+    final nav = context.read<NavController>();
+    final shown = provider.money(amount);
+    final category = _category;
 
-    await provider.addTransaction(AppTransaction(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
-      // Title is optional: fall back to the category name.
-      title: title.isEmpty ? _category.label : title,
-      amount: double.parse(amount.toStringAsFixed(2)),
-      date: DateTime(_date.year, _date.month, _date.day, DateTime.now().hour, DateTime.now().minute),
-      type: _type,
-      category: _category,
-    ));
-
+    setState(() => _saving = true);
+    await Future.wait([
+      provider.addTransaction(AppTransaction(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        // Title is optional: fall back to the category name.
+        title: title.isEmpty ? category.label : title,
+        amount: double.parse(amount.toStringAsFixed(2)),
+        date: DateTime(_date.year, _date.month, _date.day, DateTime.now().hour, DateTime.now().minute),
+        type: _type,
+        category: category,
+      )),
+      Future.delayed(const Duration(milliseconds: 700)), // lets the paw loader hop
+    ]);
+    if (!mounted) return;
     _titleController.clear();
     _amountController.clear();
-    if (mounted) _snack('Saved');
+    setState(() => _saving = false);
+    nav.go(NavController.home);
+    _snack('Saved! $shown added to ${category.label}.');
   }
 
   @override
@@ -74,7 +87,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final secondary = isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -87,7 +100,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
+              decoration: AppTheme.soft(context, 16),
               child: Row(children: [
                 _typeTab('Expense', TransactionType.expense),
                 _typeTab('Income', TransactionType.income),
@@ -104,7 +117,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               borderRadius: BorderRadius.circular(16),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-                decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
+                decoration: AppTheme.soft(context, 16),
                 child: Row(children: [
                   Icon(Icons.calendar_today_outlined, color: secondary, size: 22),
                   const SizedBox(width: 12),
@@ -145,12 +158,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  elevation: 5,
-                  shadowColor: AppTheme.primary.withAlpha(100),
+                  disabledBackgroundColor: AppTheme.primary.withAlpha(200),
+                  elevation: 6,
+                  shadowColor: AppTheme.primary.withAlpha(110),
                 ),
-                onPressed: _submit,
-                child: const Text('Save', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                onPressed: _saving ? null : _submit,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  child: _saving
+                      ? const PawLoader(key: ValueKey('l'), size: 18, color: Colors.white)
+                      : Text('Save it!', key: const ValueKey('t'), style: AppTheme.heading(Colors.white, 19, 600)),
+                ),
               ),
             ),
           ],
@@ -189,7 +207,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondary = isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight;
     return Container(
-      decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
+      decoration: AppTheme.soft(context, 16),
       child: TextField(
         controller: controller,
         keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,

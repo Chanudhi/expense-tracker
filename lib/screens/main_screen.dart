@@ -1,86 +1,57 @@
 import 'package:flutter/material.dart';
-import 'package:google_nav_bar/google_nav_bar.dart';
-import 'package:iconsax/iconsax.dart';
-import 'dashboard_screen.dart';
-import 'add_transaction_screen.dart';
-import 'profile_screen.dart';
+import 'package:provider/provider.dart';
+import '../providers/nav_controller.dart';
 import '../theme.dart';
+import '../widgets/floating_nav.dart';
+import 'add_transaction_screen.dart';
+import 'all_transactions_screen.dart';
+import 'dashboard_screen.dart';
+import 'insights_screen.dart';
+import 'profile_screen.dart';
 
-class MainScreen extends StatefulWidget {
+class MainScreen extends StatelessWidget {
   const MainScreen({super.key});
 
-  @override
-  State<MainScreen> createState() => _MainScreenState();
-}
-
-class _MainScreenState extends State<MainScreen> {
-  int _selectedIndex = 0;
-
-  static const List<Widget> _widgetOptions = <Widget>[
+  static const _pages = <Widget>[
     DashboardScreen(),
+    InsightsScreen(),
     AddTransactionScreen(),
+    AllTransactionsScreen(),
     ProfileScreen(),
+  ];
+
+  static const _items = [
+    NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
+    NavItem(Icons.insights_rounded, Icons.insights_rounded, 'Insights'),
+    NavItem(Icons.add_circle_outline_rounded, Icons.add_circle_rounded, 'Add'),
+    NavItem(Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Activity'),
+    NavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        transitionBuilder: (Widget child, Animation<double> animation) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        child: _widgetOptions.elementAt(_selectedIndex),
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          boxShadow: [
-            BoxShadow(
-              blurRadius: 20,
-              color: Colors.black.withAlpha(25),
-            )
-          ],
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15.0, vertical: 8),
-            child: GNav(
-              rippleColor: AppTheme.primary.withAlpha(50),
-              hoverColor: AppTheme.primary.withAlpha(25),
-              gap: 8,
-              activeColor: Colors.white,
-              iconSize: 24,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              duration: const Duration(milliseconds: 400),
-              tabBackgroundColor: AppTheme.primary,
-              color: isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight,
-              tabs: const [
-                GButton(
-                  icon: Iconsax.home,
-                  text: 'Home',
-                ),
-                GButton(
-                  icon: Iconsax.add_square,
-                  text: 'Add',
-                ),
-                GButton(
-                  icon: Iconsax.user,
-                  text: 'Profile',
-                ),
-              ],
-              selectedIndex: _selectedIndex,
-              onTabChange: (index) {
-                setState(() {
-                  _selectedIndex = index;
-                });
-              },
+    final nav = context.watch<NavController>();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      decoration: BoxDecoration(gradient: AppTheme.backgroundGradient(dark)),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBody: true,
+        body: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          switchInCurve: Curves.easeOutCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(animation),
+              child: child,
             ),
           ),
+          // Keeps page content above the floating bar.
+          child: SafeArea(top: false, key: ValueKey(nav.index), child: _pages[nav.index]),
         ),
+        bottomNavigationBar: FloatingNavBar(selected: nav.index, onTap: nav.go, items: _items),
       ),
     );
   }

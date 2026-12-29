@@ -1,34 +1,30 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/transaction.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
+import '../widgets/cute_popups.dart';
 
 class BudgetsScreen extends StatelessWidget {
   const BudgetsScreen({super.key});
 
   Future<void> _edit(BuildContext context, ExpenseProvider p, TransactionCategory cat) async {
     final current = p.budgets[cat];
-    final controller = TextEditingController(text: current == null ? '' : current.toStringAsFixed(current % 1 == 0 ? 0 : 2));
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${cat.label} budget'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-          decoration: InputDecoration(labelText: 'Monthly limit (${p.currency})', helperText: 'Leave empty to remove'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Save')),
-        ],
-      ),
+    final result = await showCuteInput(
+      context,
+      title: '${cat.label} budget',
+      message: 'How much can you spend each month? Leave empty to remove it.',
+      label: 'Monthly limit (${p.currency})',
+      initial: current == null ? '' : current.toStringAsFixed(current % 1 == 0 ? 0 : 2),
+      numeric: true,
     );
-    if (result != null) p.setBudget(cat, double.tryParse(result.trim().replaceAll(',', '.')));
+    if (result != null) {
+      final value = double.tryParse(result.trim().replaceAll(',', '.'));
+      p.setBudget(cat, value);
+      if (context.mounted) {
+        showFoxSnack(context, value == null || value <= 0 ? '${cat.label} budget removed.' : 'Budget set! I will keep an eye on ${cat.label}.');
+      }
+    }
   }
 
   @override

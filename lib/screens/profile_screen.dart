@@ -4,65 +4,50 @@ import 'package:iconsax/iconsax.dart';
 import 'package:provider/provider.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
+import '../widgets/cute_popups.dart';
 import '../widgets/fox_mascot.dart';
 import 'budgets_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
-
   Future<void> _editName(BuildContext context, ExpenseProvider p) async {
-    final controller = TextEditingController(text: p.userName);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Your name'),
-        content: TextField(controller: controller, autofocus: true, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(hintText: 'e.g. Chanudhi')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Save')),
-        ],
-      ),
+    final name = await showCuteInput(
+      context,
+      title: 'What should I call you?',
+      message: 'The fox likes to say hi by name.',
+      label: 'Your name',
+      initial: p.userName,
+      capitalization: TextCapitalization.words,
     );
-    if (name != null) p.setUserName(name);
+    if (name != null) {
+      p.setUserName(name);
+      if (context.mounted && name.trim().isNotEmpty) showFoxSnack(context, 'Nice to meet you, ${name.trim()}!');
+    }
   }
 
   Future<void> _pickCurrency(BuildContext context, ExpenseProvider p) async {
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Currency'),
-        children: [
-          for (final e in kCurrencies.entries)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, e.key),
-              child: Text('${e.key}   ${e.value}', style: TextStyle(fontWeight: e.key == p.currency ? FontWeight.bold : FontWeight.normal)),
-            ),
-        ],
-      ),
-    );
+    final picked = await showCurrencySheet(context, p.currency);
     if (picked != null) p.setCurrency(picked);
   }
 
   Future<void> _export(BuildContext context, ExpenseProvider p) async {
     await Clipboard.setData(ClipboardData(text: p.toCsv()));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV copied to clipboard. Paste it into Excel or Notes.')));
-    }
+    if (context.mounted) showFoxSnack(context, 'CSV copied! Paste it into Excel or Notes.');
   }
 
   Future<void> _clear(BuildContext context, ExpenseProvider p) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete all data?'),
-        content: const Text('This permanently removes every transaction and budget on this device.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: AppTheme.expense))),
-        ],
-      ),
+    final ok = await showCuteConfirm(
+      context,
+      title: 'Delete everything?',
+      message: 'This removes every transaction and budget on this device. It cannot be undone.',
+      confirmText: 'Delete',
+      cancelText: 'Keep it',
+      destructive: true,
     );
-    if (ok == true) p.clearAll();
+    if (ok) {
+      await p.clearAll();
+      if (context.mounted) showFoxSnack(context, 'All clean! Fresh start.');
+    }
   }
 
   @override
@@ -72,7 +57,7 @@ class ProfileScreen extends StatelessWidget {
     final name = p.userName.isEmpty ? 'Set your name' : p.userName;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

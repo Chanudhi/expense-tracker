@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 import '../models/transaction.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
+import 'cute_popups.dart';
+import 'fox_mascot.dart';
 
 Color typeColor(TransactionType t) => switch (t) {
       TransactionType.income => AppTheme.accent,
       TransactionType.expense => AppTheme.expense,
-      TransactionType.savings => AppTheme.primary,
+      TransactionType.savings => AppTheme.savings,
     };
 
 /// A transaction row. Swipe left to delete, with undo.
@@ -40,19 +42,11 @@ class TransactionTile extends StatelessWidget {
       ),
       onDismissed: (_) {
         provider.deleteTransaction(tx.id);
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(
-            content: Text('Deleted "${tx.title}"'),
-            action: SnackBarAction(label: 'Undo', onPressed: () => provider.addTransaction(tx)),
-          ));
+        showFoxSnack(context, 'Deleted "${tx.title}"', mood: FoxMood.worried, actionLabel: 'Undo', onAction: () => provider.addTransaction(tx));
       },
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(16),
-        ),
+        decoration: AppTheme.soft(context, 22),
         child: Row(
           children: [
             Container(
