@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'providers/expense_provider.dart';
 import 'providers/lock_controller.dart';
 import 'providers/nav_controller.dart';
+import 'providers/reminder_controller.dart';
 import 'screens/main_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
@@ -25,6 +26,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => ThemeProvider(prefs)),
         ChangeNotifierProvider(create: (_) => NavController()),
         ChangeNotifierProvider(create: (_) => LockController(prefs)),
+        ChangeNotifierProvider(create: (_) => ReminderController(prefs)..refresh()),
       ],
       child: const MyApp(),
     ),

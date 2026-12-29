@@ -3,6 +3,8 @@ import 'package:expense_tracker/main.dart';
 import 'package:expense_tracker/providers/expense_provider.dart';
 import 'package:expense_tracker/providers/lock_controller.dart';
 import 'package:expense_tracker/providers/nav_controller.dart';
+import 'package:expense_tracker/providers/reminder_controller.dart';
+import 'package:expense_tracker/services/reminder_service.dart';
 import 'package:expense_tracker/screens/lock_screen.dart';
 import 'package:expense_tracker/services/biometric_service.dart';
 import 'package:expense_tracker/theme.dart';
@@ -23,6 +25,7 @@ Widget app(SharedPreferences prefs) => MultiProvider(
         ChangeNotifierProvider(create: (_) => ThemeProvider(prefs)),
         ChangeNotifierProvider(create: (_) => NavController()),
         ChangeNotifierProvider(create: (_) => LockController(prefs, biometrics: NoBio())),
+        ChangeNotifierProvider(create: (_) => ReminderController(prefs, reminders: FakeReminders())),
       ],
       child: const MyApp(),
     );
@@ -79,4 +82,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Welcome back'), findsNothing);
   });
+}
+
+class FakeReminders implements ReminderGate {
+  @override
+  Future<bool> requestPermission() async => true;
+  @override
+  Future<void> scheduleDaily(int hour, int minute) async {}
+  @override
+  Future<void> cancel() async {}
+  @override
+  Future<void> showNow() async {}
 }

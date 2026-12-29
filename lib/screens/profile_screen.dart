@@ -4,6 +4,7 @@ import 'package:iconsax/iconsax.dart';
 import 'package:provider/provider.dart';
 import '../providers/expense_provider.dart';
 import '../providers/lock_controller.dart';
+import '../providers/reminder_controller.dart';
 import '../theme.dart';
 import '../widgets/cute_popups.dart';
 import '../widgets/fox_mascot.dart';
@@ -37,6 +38,29 @@ class ProfileScreen extends StatelessWidget {
   Future<void> _export(BuildContext context, ExpenseProvider p) async {
     await Clipboard.setData(ClipboardData(text: p.toCsv()));
     if (context.mounted) showFoxSnack(context, 'CSV copied! Paste it into Excel or Notes.');
+  }
+
+  Future<void> _toggleReminder(BuildContext context, bool on) async {
+    final r = context.read<ReminderController>();
+    if (!on) {
+      await r.disable();
+      return;
+    }
+    final at = await showTimePicker(context: context, initialTime: r.time, helpText: 'REMIND ME AT');
+    if (at == null || !context.mounted) return;
+    final ok = await r.enable(at);
+    if (!context.mounted) return;
+    if (ok) {
+      showFoxSnack(context, "Done! I'll nudge you every day at ${at.format(context)}.");
+    } else {
+      showFoxSnack(context, 'Notifications are blocked. Allow them for Pennyfox in phone settings.', mood: FoxMood.worried);
+    }
+  }
+
+  Future<void> _changeReminderTime(BuildContext context) async {
+    final r = context.read<ReminderController>();
+    final at = await showTimePicker(context: context, initialTime: r.time, helpText: 'REMIND ME AT');
+    if (at != null) await r.setTime(at);
   }
 
   Future<void> _backup(BuildContext context, ExpenseProvider p) async {
@@ -123,6 +147,13 @@ class ProfileScreen extends StatelessWidget {
                 trailing: Switch(value: p.hideAmounts, onChanged: p.setHideAmounts)),
             const SizedBox(height: 30),
             _header('Data (stored only on this device)', context),
+            _tile(Icons.notifications_none_rounded, 'Daily reminder', context,
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (context.watch<ReminderController>().enabled)
+                    Text(context.watch<ReminderController>().time.format(context), style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w700)),
+                  Switch(value: context.watch<ReminderController>().enabled, onChanged: (v) => _toggleReminder(context, v)),
+                ]),
+                onTap: context.watch<ReminderController>().enabled ? () => _changeReminderTime(context) : null),
             _tile(Icons.flag_outlined, 'Savings goals', context,
                 trailing: Text('${p.goals.length}', style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w700)),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GoalsScreen()))),
