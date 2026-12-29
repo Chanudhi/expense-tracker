@@ -39,6 +39,12 @@ class AppTransaction {
   final TransactionType type;
   final TransactionCategory category;
 
+  /// Optional free text ("lunch with Sam", "bus pass for March").
+  final String note;
+
+  /// Set when a repeating rule created this transaction.
+  final String? recurringId;
+
   const AppTransaction({
     required this.id,
     required this.title,
@@ -46,7 +52,27 @@ class AppTransaction {
     required this.date,
     required this.type,
     required this.category,
+    this.note = '',
+    this.recurringId,
   });
+
+  AppTransaction copyWith({
+    String? title,
+    double? amount,
+    DateTime? date,
+    TransactionCategory? category,
+    String? note,
+  }) =>
+      AppTransaction(
+        id: id,
+        title: title ?? this.title,
+        amount: amount ?? this.amount,
+        date: date ?? this.date,
+        type: (category ?? this.category).type,
+        category: category ?? this.category,
+        note: note ?? this.note,
+        recurringId: recurringId,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -55,6 +81,8 @@ class AppTransaction {
         'date': date.toIso8601String(),
         'type': type.name,
         'category': category.name,
+        if (note.isNotEmpty) 'note': note,
+        if (recurringId != null) 'recurringId': recurringId,
       };
 
   /// Returns null if the stored record is unreadable, so one bad record
@@ -63,13 +91,17 @@ class AppTransaction {
     try {
       final m = raw as Map<String, dynamic>;
       final category = TransactionCategory.values.byName(m['category'] as String);
+      final amount = (m['amount'] as num).toDouble();
+      if (amount.isNaN || amount.isInfinite) return null;
       return AppTransaction(
         id: m['id'] as String,
         title: m['title'] as String,
-        amount: (m['amount'] as num).toDouble(),
+        amount: amount,
         date: DateTime.parse(m['date'] as String),
         type: category.type,
         category: category,
+        note: (m['note'] as String?) ?? '',
+        recurringId: m['recurringId'] as String?,
       );
     } catch (_) {
       return null;

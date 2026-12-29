@@ -9,6 +9,7 @@ import '../widgets/cute_popups.dart';
 import '../widgets/fox_mascot.dart';
 import 'budgets_screen.dart';
 import 'lock_settings_screen.dart';
+import 'recurring_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -35,6 +36,31 @@ class ProfileScreen extends StatelessWidget {
   Future<void> _export(BuildContext context, ExpenseProvider p) async {
     await Clipboard.setData(ClipboardData(text: p.toCsv()));
     if (context.mounted) showFoxSnack(context, 'CSV copied! Paste it into Excel or Notes.');
+  }
+
+  Future<void> _backup(BuildContext context, ExpenseProvider p) async {
+    await Clipboard.setData(ClipboardData(text: p.toBackupJson()));
+    if (context.mounted) showFoxSnack(context, 'Backup copied! Paste it into Notes, email or a chat to yourself and keep it safe.');
+  }
+
+  Future<void> _restore(BuildContext context, ExpenseProvider p) async {
+    final text = await showDialog<String>(context: context, builder: (_) => const _RestoreDialog());
+    if (text == null || !context.mounted) return;
+    final ok = await showCuteConfirm(
+      context,
+      title: 'Replace everything?',
+      message: 'Restoring swaps all your current transactions, budgets and repeating payments for the ones in the backup.',
+      confirmText: 'Restore',
+      cancelText: 'Cancel',
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      final n = await p.restoreFromBackup(text);
+      if (context.mounted) showFoxSnack(context, 'Welcome back! Restored $n transactions.');
+    } on FormatException catch (e) {
+      if (context.mounted) showFoxSnack(context, e.message, mood: FoxMood.worried);
+    }
   }
 
   Future<void> _clear(BuildContext context, ExpenseProvider p) async {
@@ -96,6 +122,11 @@ class ProfileScreen extends StatelessWidget {
                 trailing: Switch(value: p.hideAmounts, onChanged: p.setHideAmounts)),
             const SizedBox(height: 30),
             _header('Data (stored only on this device)', context),
+            _tile(Icons.repeat_rounded, 'Repeating payments', context,
+                trailing: Text('${p.recurringRules.length}', style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecurringScreen()))),
+            _tile(Icons.cloud_upload_outlined, 'Copy a backup', context, onTap: () => _backup(context, p)),
+            _tile(Icons.cloud_download_outlined, 'Restore from backup', context, onTap: () => _restore(context, p)),
             _tile(Iconsax.document_download, 'Export as CSV', context, onTap: () => _export(context, p)),
             _tile(Iconsax.trash, 'Delete all data', context, onTap: () => _clear(context, p)),
             const SizedBox(height: 40),
@@ -138,6 +169,52 @@ class ProfileScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Paste a backup in here to restore it.
+class _RestoreDialog extends StatefulWidget {
+  const _RestoreDialog();
+
+  @override
+  State<_RestoreDialog> createState() => _RestoreDialogState();
+}
+
+class _RestoreDialogState extends State<_RestoreDialog> {
+  final _c = TextEditingController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      title: const Text('Restore a backup'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Paste the backup text you copied earlier.'),
+        const SizedBox(height: 12),
+        TextField(controller: _c, minLines: 4, maxLines: 6, decoration: const InputDecoration(hintText: '{ "app": "pennyfox", ... }')),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.paste_rounded, size: 18),
+            label: const Text('Paste from clipboard'),
+            onPressed: () async {
+              final d = await Clipboard.getData(Clipboard.kTextPlain);
+              if (d?.text != null) setState(() => _c.text = d!.text!);
+            },
+          ),
+        ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        ElevatedButton(onPressed: () => Navigator.pop(context, _c.text), child: const Text('Continue')),
+      ],
     );
   }
 }

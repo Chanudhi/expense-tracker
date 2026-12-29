@@ -39,6 +39,11 @@ void main() {
     expect(find.text(kAppName), findsOneWidget); // splash
     await tester.pump(const Duration(seconds: 4)); // splash timer + fade
 
+    // First run: the welcome tour, then the app.
+    expect(find.text("Hi, I am your Pennyfox!"), findsOneWidget);
+    await tester.tap(find.text("Skip"));
+    await tester.pump(const Duration(seconds: 1));
+
     for (final label in ['Home', 'Insights', 'Add', 'Activity', 'Profile']) {
       expect(find.text(label), findsOneWidget);
     }
@@ -52,6 +57,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.runAsync(() => LockController(prefs, biometrics: NoBio()).setPin('1234')); // then "restart"
+    await tester.runAsync(() => ExpenseProvider(prefs).completeOnboarding());
 
     await tester.pumpWidget(app(prefs));
     await tester.pump(const Duration(seconds: 4));

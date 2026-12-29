@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../providers/expense_provider.dart';
 import '../providers/lock_controller.dart';
 import '../screens/lock_screen.dart';
 
@@ -33,6 +34,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       lock.onPaused();
     } else if (state == AppLifecycleState.resumed) {
       lock.onResumed();
+      context.read<ExpenseProvider>().processRecurring();
     }
   }
 

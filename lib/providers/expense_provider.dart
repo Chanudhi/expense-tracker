@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/insights.dart';
+import '../models/recurring.dart';
 import '../models/transaction.dart';
 
 enum TimePeriod { weekly, monthly, annual }
@@ -37,6 +38,8 @@ class ExpenseProvider with ChangeNotifier {
   static const _currencyKey = 'currency';
   static const _budgetsKey = 'budgets_v1';
   static const _hideKey = 'hide_amounts';
+  static const _recurringKey = 'recurring_v1';
+  static const _onboardedKey = 'onboarded';
 
   final SharedPreferences _prefs;
   final DateTime Function() _clock;
@@ -46,6 +49,7 @@ class ExpenseProvider with ChangeNotifier {
   String _userName = '';
   String _currency = 'Rs';
   Map<TransactionCategory, double> _budgets = {};
+  List<RecurringRule> _rules = [];
 
   // ---------- state ----------
 
@@ -88,6 +92,14 @@ class ExpenseProvider with ChangeNotifier {
     } catch (e) {
       debugPrint('Could not read budgets: $e');
     }
+    try {
+      final r = _prefs.getString(_recurringKey);
+      if (r != null) {
+        _rules = (jsonDecode(r) as List).map(RecurringRule.tryFromJson).whereType<RecurringRule>().toList();
+      }
+    } catch (e) {
+      debugPrint('Could not read repeating payments: $e');
+    }
     final raw = _prefs.getString(_txKey);
     if (raw != null) {
       try {
@@ -100,6 +112,7 @@ class ExpenseProvider with ChangeNotifier {
         debugPrint('Could not read saved transactions: $e');
       }
     }
+    _generateRecurring();
   }
 
   void _sort() => _transactions.sort((a, b) => b.date.compareTo(a.date));
@@ -127,10 +140,165 @@ class ExpenseProvider with ChangeNotifier {
     await _saveTransactions();
   }
 
+  Future<void> updateTransaction(AppTransaction tx) async {
+    final i = _transactions.indexWhere((t) => t.id == tx.id);
+    if (i < 0) return;
+    _transactions[i] = tx;
+    _sort();
+    notifyListeners();
+    await _saveTransactions();
+  }
+
+  // ---------- repeating payments ----------
+
+  List<RecurringRule> get recurringRules => List.unmodifiable(_rules);
+
+  Future<void> addRecurring(RecurringRule rule) async {
+    _rules.add(rule);
+    notifyListeners();
+    await _saveRules();
+  }
+
+  /// Stops a rule. Transactions it already made stay.
+  Future<void> removeRecurring(String id) async {
+    _rules.removeWhere((r) => r.id == id);
+    notifyListeners();
+    await _saveRules();
+  }
+
+  Future<void> _saveRules() => _prefs.setString(_recurringKey, jsonEncode(_rules.map((r) => r.toJson()).toList()));
+
+  /// Creates the transactions for every repeating payment that came due since
+  /// last time (catches up if the app was closed for months). Returns how many.
+  int _generateRecurring() {
+    final today = _today;
+    final nowIndex = RecurringRule.monthIndex(today);
+    var created = 0;
+    for (var i = 0; i < _rules.length; i++) {
+      var rule = _rules[i];
+      // At most 36 months of catch-up, so a bad value can't flood the list.
+      for (var m = rule.lastMonth + 1; m <= nowIndex && m <= rule.lastMonth + 36; m++) {
+        final due = rule.dueIn(m);
+        if (due.isAfter(today)) break;
+        final id = 'r_${rule.id}_$m';
+        if (!_transactions.any((t) => t.id == id)) {
+          _transactions.add(AppTransaction(
+            id: id,
+            title: rule.title,
+            amount: rule.amount,
+            date: due,
+            type: rule.category.type,
+            category: rule.category,
+            recurringId: rule.id,
+          ));
+          created++;
+        }
+        rule = rule.withLastMonth(m);
+      }
+      _rules[i] = rule;
+    }
+    if (created > 0) {
+      _sort();
+      _saveTransactions();
+    }
+    _saveRules();
+    return created;
+  }
+
+  /// Call when the app comes back to the front.
+  int processRecurring() {
+    final n = _generateRecurring();
+    if (n > 0) notifyListeners();
+    return n;
+  }
+
+  // ---------- backup & restore ----------
+
+  static const _backupApp = 'pennyfox';
+
+  /// Everything the app knows, as text you can keep anywhere.
+  String toBackupJson() => const JsonEncoder.withIndent('  ').convert({
+        'app': _backupApp,
+        'version': 1,
+        'exportedAt': _clock().toIso8601String(),
+        'name': _userName,
+        'currency': _currency,
+        'budgets': {for (final e in _budgets.entries) e.key.name: e.value},
+        'recurring': _rules.map((r) => r.toJson()).toList(),
+        'transactions': _transactions.map((t) => t.toJson()).toList(),
+      });
+
+  /// Replaces all data with a backup. Throws [FormatException] if the text is
+  /// not a valid backup, and changes nothing in that case. Returns the number
+  /// of transactions restored.
+  Future<int> restoreFromBackup(String text) async {
+    final Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(text.trim());
+      if (decoded is! Map<String, dynamic> || decoded['app'] != _backupApp || decoded['transactions'] is! List) {
+        throw const FormatException('not a backup');
+      }
+      data = decoded;
+    } on FormatException {
+      throw const FormatException('That does not look like a Pennyfox backup.');
+    }
+
+    final rawTx = data['transactions'] as List;
+    final txs = rawTx.map(AppTransaction.tryFromJson).whereType<AppTransaction>().toList();
+    if (rawTx.isNotEmpty && txs.isEmpty) {
+      throw const FormatException('No readable transactions in that backup.');
+    }
+    final rules = ((data['recurring'] as List?) ?? const []).map(RecurringRule.tryFromJson).whereType<RecurringRule>().toList();
+    final budgets = <TransactionCategory, double>{};
+    try {
+      for (final e in ((data['budgets'] as Map?) ?? const {}).entries) {
+        final c = TransactionCategory.values.byName(e.key as String);
+        final v = (e.value as num).toDouble();
+        if (v > 0 && c.type == TransactionType.expense) budgets[c] = v;
+      }
+    } catch (_) {
+      // Ignore unreadable budgets rather than refusing the whole backup.
+    }
+
+    _transactions = txs;
+    _sort();
+    _rules = rules;
+    _budgets = budgets;
+    final name = data['name'];
+    if (name is String) _userName = name.trim();
+    final cur = data['currency'];
+    if (cur is String && kCurrencies.containsKey(cur)) _currency = cur;
+    notifyListeners();
+    await Future.wait([
+      _saveTransactions(),
+      _saveRules(),
+      _prefs.setString(_budgetsKey, jsonEncode({for (final e in _budgets.entries) e.key.name: e.value})),
+      _prefs.setString(_nameKey, _userName),
+      _prefs.setString(_currencyKey, _currency),
+      _prefs.setBool(_onboardedKey, true),
+    ]);
+    return txs.length;
+  }
+
+  // ---------- first run ----------
+
+  /// People who already have data skip the welcome tour.
+  bool get needsOnboarding =>
+      !(_prefs.getBool(_onboardedKey) ?? false) && _transactions.isEmpty && _userName.isEmpty;
+
+  Future<void> completeOnboarding({String? name, String? currency}) async {
+    if (name != null) await setUserName(name);
+    if (currency != null) await setCurrency(currency);
+    await _prefs.setBool(_onboardedKey, true);
+    notifyListeners();
+  }
+
   Future<void> clearAll() async {
     _transactions.clear();
     _budgets.clear();
     await _prefs.remove(_budgetsKey);
+    _rules.clear();
+    await _prefs.remove(_recurringKey);
     notifyListeners();
     await _saveTransactions();
   }

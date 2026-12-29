@@ -8,6 +8,7 @@ import 'providers/expense_provider.dart';
 import 'providers/lock_controller.dart';
 import 'providers/nav_controller.dart';
 import 'screens/main_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
 import 'theme.dart';
 import 'widgets/lock_gate.dart';
@@ -92,7 +93,11 @@ class _SplashGateState extends State<SplashGate> {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 700),
       switchInCurve: Curves.easeOut,
-      child: _ready ? const MainScreen(key: ValueKey('main')) : const SplashScreen(key: ValueKey('splash')),
+      child: !_ready
+          ? const SplashScreen(key: ValueKey('splash'))
+          : context.watch<ExpenseProvider>().needsOnboarding
+              ? const OnboardingScreen(key: ValueKey('welcome'))
+              : const MainScreen(key: ValueKey('main')),
     );
   }
 }
