@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:iconsax/iconsax.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
 import '../models/transaction.dart';
+import '../widgets/transaction_tile.dart' show typeColor;
 
 class AddTransactionScreen extends StatefulWidget {
   const AddTransactionScreen({super.key});
@@ -15,8 +18,9 @@ class AddTransactionScreen extends StatefulWidget {
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _titleController = TextEditingController();
   final _amountController = TextEditingController();
-  TransactionType _selectedType = TransactionType.expense;
-  TransactionCategory _selectedCategory = TransactionCategory.food;
+  TransactionType _type = TransactionType.expense;
+  TransactionCategory _category = TransactionCategory.food;
+  DateTime _date = DateTime.now();
 
   @override
   void dispose() {
@@ -25,44 +29,50 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     super.dispose();
   }
 
-  void _submitData() {
-    if (_titleController.text.isEmpty || _amountController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter title and amount!')),
-      );
-      return;
-    }
+  void _snack(String msg) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg)));
 
-    final enteredAmount = double.tryParse(_amountController.text);
-    if (enteredAmount == null || enteredAmount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid amount!')),
-      );
-      return;
-    }
-
-    final newTx = AppTransaction(
-      id: DateTime.now().toString(),
-      title: _titleController.text,
-      amount: enteredAmount,
-      date: DateTime.now(),
-      type: _selectedType,
-      category: _selectedCategory,
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
     );
+    if (picked != null) setState(() => _date = picked);
+  }
 
-    Provider.of<ExpenseProvider>(context, listen: false).addTransaction(newTx);
+  Future<void> _submit() async {
+    final amount = double.tryParse(_amountController.text.trim().replaceAll(',', '.'));
+    if (amount == null || amount <= 0) {
+      _snack('Please enter a valid amount.');
+      return;
+    }
+    final title = _titleController.text.trim();
+    final provider = context.read<ExpenseProvider>();
+
+    await provider.addTransaction(AppTransaction(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      // Title is optional: fall back to the category name.
+      title: title.isEmpty ? _category.label : title,
+      amount: double.parse(amount.toStringAsFixed(2)),
+      date: DateTime(_date.year, _date.month, _date.day, DateTime.now().hour, DateTime.now().minute),
+      type: _type,
+      category: _category,
+    ));
 
     _titleController.clear();
     _amountController.clear();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Transaction added successfully!')),
-    );
+    if (mounted) _snack('Saved');
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+    final currency = context.watch<ExpenseProvider>().currency;
+    final secondary = isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -75,94 +85,72 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Transaction Type Segmented Control
             Container(
               padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  _buildTypeTab('Expense', TransactionType.expense, AppTheme.expense),
-                  _buildTypeTab('Income/Savings', TransactionType.income, AppTheme.accent),
-                ],
-              ),
+              decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
+              child: Row(children: [
+                _typeTab('Expense', TransactionType.expense),
+                _typeTab('Income', TransactionType.income),
+                _typeTab('Savings', TransactionType.savings),
+              ]),
             ),
             const SizedBox(height: 30),
-            
-            _buildTextField(
-              controller: _titleController,
-              label: 'Title (e.g. Lunch, May Salary)',
-              icon: Iconsax.text,
-            ),
+            _field(controller: _amountController, label: 'Amount ($currency)', icon: Iconsax.wallet_money, isNumber: true),
             const SizedBox(height: 20),
-            _buildTextField(
-              controller: _amountController,
-              label: 'Amount (\$)',
-              icon: Iconsax.wallet_money,
-              isNumber: true,
+            _field(controller: _titleController, label: 'Title (optional)', icon: Iconsax.text),
+            const SizedBox(height: 20),
+            InkWell(
+              onTap: _pickDate,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
+                child: Row(children: [
+                  Icon(Icons.calendar_today_outlined, color: secondary, size: 22),
+                  const SizedBox(width: 12),
+                  Text(DateFormat('EEE, d MMM yyyy').format(_date), style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 16)),
+                ]),
+              ),
             ),
             const SizedBox(height: 30),
-            
             Text('Category', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18)),
             const SizedBox(height: 16),
             Wrap(
               spacing: 12,
               runSpacing: 12,
-              children: TransactionCategory.values.map((cat) {
-                // Filter categories based on type
-                bool isIncomeCategory = cat == TransactionCategory.job || cat == TransactionCategory.tuition || cat == TransactionCategory.savings;
-                if ((_selectedType == TransactionType.income && !isIncomeCategory && cat != TransactionCategory.other) ||
-                    (_selectedType == TransactionType.expense && isIncomeCategory && cat != TransactionCategory.other)) {
-                  return const SizedBox.shrink();
-                }
-                
-                final isSelected = _selectedCategory == cat;
+              children: TransactionCategory.forType(_type).map((cat) {
+                final selected = _category == cat;
                 return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _selectedCategory = cat;
-                    });
-                  },
+                  onTap: () => setState(() => _category = cat),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
+                    duration: const Duration(milliseconds: 250),
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: isSelected ? AppTheme.primary : Theme.of(context).cardColor,
+                      color: selected ? AppTheme.primary : Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isSelected ? AppTheme.primary : Theme.of(context).cardColor,
-                        width: 1,
-                      ),
                     ),
-                    child: Text(
-                      cat.name.toUpperCase(),
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : (isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight),
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(cat.icon, size: 18, color: selected ? Colors.white : secondary),
+                      const SizedBox(width: 8),
+                      Text(cat.label, style: TextStyle(color: selected ? Colors.white : secondary, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+                    ]),
                   ),
                 );
               }).toList(),
             ),
             const SizedBox(height: 50),
-            
             SizedBox(
               width: double.infinity,
               height: 60,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   elevation: 5,
                   shadowColor: AppTheme.primary.withAlpha(100),
                 ),
-                onPressed: _submitData,
-                child: const Text('Add Transaction', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                onPressed: _submit,
+                child: const Text('Save', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
               ),
             ),
           ],
@@ -171,30 +159,25 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
   }
 
-  Widget _buildTypeTab(String title, TransactionType type, Color activeColor) {
-    final isSelected = _selectedType == type;
+  Widget _typeTab(String title, TransactionType type) {
+    final selected = _type == type;
+    final color = typeColor(type);
     return Expanded(
       child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _selectedType = type;
-            // auto select valid category
-            _selectedCategory = type == TransactionType.expense ? TransactionCategory.food : TransactionCategory.job;
-          });
-        },
+        onTap: () => setState(() {
+          _type = type;
+          _category = TransactionCategory.forType(type).first;
+        }),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 250),
           padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            color: isSelected ? activeColor.withAlpha(25) : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
+          decoration: BoxDecoration(color: selected ? color.withAlpha(25) : Colors.transparent, borderRadius: BorderRadius.circular(12)),
           alignment: Alignment.center,
           child: Text(
             title,
             style: TextStyle(
-              color: isSelected ? activeColor : (Theme.of(context).brightness == Brightness.dark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight),
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              color: selected ? color : (Theme.of(context).brightness == Brightness.dark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight),
+              fontWeight: selected ? FontWeight.bold : FontWeight.normal,
             ),
           ),
         ),
@@ -202,37 +185,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-    bool isNumber = false,
-  }) {
+  Widget _field({required TextEditingController controller, required String label, required IconData icon, bool isNumber = false}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final secondaryColor = isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight;
-    
+    final secondary = isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight;
     return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
       child: TextField(
         controller: controller,
         keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-        style: TextStyle(color: textColor),
+        inputFormatters: isNumber ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))] : null,
+        style: TextStyle(color: isDark ? Colors.white : Colors.black87),
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: TextStyle(color: secondaryColor),
-          prefixIcon: Icon(icon, color: secondaryColor),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: AppTheme.primary, width: 1.5),
-          ),
+          labelStyle: TextStyle(color: secondary),
+          prefixIcon: Icon(icon, color: secondary),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppTheme.primary, width: 1.5)),
         ),
       ),
     );

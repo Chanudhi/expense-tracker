@@ -1,32 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:iconsax/iconsax.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
 import '../widgets/dashboard_chart.dart';
-import '../models/transaction.dart';
+import '../widgets/transaction_tile.dart';
+import 'all_transactions_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
+  String _greeting(String name) {
+    final h = DateTime.now().hour;
+    final part = h < 12 ? 'Good morning' : (h < 18 ? 'Good afternoon' : 'Good evening');
+    return name.isEmpty ? part : '$part, $name';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final provider = Provider.of<ExpenseProvider>(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final provider = context.watch<ExpenseProvider>();
+    final recent = provider.transactions.take(5).toList();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text('Dashboard', style: Theme.of(context).textTheme.titleLarge),
-        actions: [
-          IconButton(
-            icon: Icon(Iconsax.notification, color: isDark ? AppTheme.textMainDark : AppTheme.textMainLight),
-            onPressed: () {},
-          ),
-          const SizedBox(width: 8),
-        ],
+        title: Text(_greeting(provider.userName), style: Theme.of(context).textTheme.titleLarge),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -34,23 +33,36 @@ class DashboardScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildPeriodSelector(context, provider),
-              const SizedBox(height: 20),
-              _buildSummaryCards(context, provider),
+              _PeriodSelector(provider: provider),
+              const SizedBox(height: 8),
+              Center(child: Text(provider.periodLabel, style: Theme.of(context).textTheme.bodyMedium)),
+              const SizedBox(height: 16),
+              _BalanceCard(provider: provider),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(child: _StatCard(title: 'Income', amount: provider.money(provider.totalIncome), icon: Icons.arrow_downward_rounded, color: AppTheme.accent)),
+                const SizedBox(width: 12),
+                Expanded(child: _StatCard(title: 'Spent', amount: provider.money(provider.totalExpense), icon: Icons.arrow_upward_rounded, color: AppTheme.expense)),
+                const SizedBox(width: 12),
+                Expanded(child: _StatCard(title: 'Saved', amount: provider.money(provider.totalSavings), icon: Icons.savings_outlined, color: AppTheme.primary)),
+              ]),
               const SizedBox(height: 30),
               Text('Analytics', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(24),
-                ),
+                decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(24)),
                 child: Column(
                   children: [
                     const FlowLineChart(),
+                    const SizedBox(height: 8),
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      _legend(context, AppTheme.accent, 'Income'),
+                      const SizedBox(width: 16),
+                      _legend(context, AppTheme.expense, 'Spent'),
+                    ]),
                     const SizedBox(height: 30),
-                    Text('Category Breakdown', style: Theme.of(context).textTheme.titleLarge),
+                    Text('Where it went', style: Theme.of(context).textTheme.titleLarge),
                     const SizedBox(height: 16),
                     const CategoryPieChart(),
                   ],
@@ -62,48 +74,64 @@ class DashboardScreen extends StatelessWidget {
                 children: [
                   Text('Recent Transactions', style: Theme.of(context).textTheme.titleLarge),
                   TextButton(
-                    onPressed: () {},
-                    child: Text('See All', style: TextStyle(color: AppTheme.primary)),
-                  )
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AllTransactionsScreen())),
+                    child: const Text('See All', style: TextStyle(color: AppTheme.primary)),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
-              _buildTransactionList(provider),
+              if (recent.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: Text('Nothing here yet. Tap Add to record your first transaction.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium)),
+                )
+              else
+                for (final tx in recent) ...[
+                  TransactionTile(tx: tx),
+                  const SizedBox(height: 12),
+                ],
               const SizedBox(height: 30),
             ],
           ),
         ),
       ),
-
     );
   }
 
-  Widget _buildPeriodSelector(BuildContext context, ExpenseProvider provider) {
+  Widget _legend(BuildContext context, Color c, String t) => Row(children: [
+        Container(width: 10, height: 10, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(t, style: Theme.of(context).textTheme.bodyMedium),
+      ]);
+}
+
+class _PeriodSelector extends StatelessWidget {
+  final ExpenseProvider provider;
+  const _PeriodSelector({required this.provider});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const names = {TimePeriod.weekly: 'THIS WEEK', TimePeriod.monthly: 'THIS MONTH', TimePeriod.annual: 'THIS YEAR'};
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: TimePeriod.values.map((period) {
-          final isSelected = provider.selectedPeriod == period;
+          final selected = provider.selectedPeriod == period;
           return Expanded(
             child: GestureDetector(
               onTap: () => provider.setPeriod(period),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppTheme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                decoration: BoxDecoration(color: selected ? AppTheme.primary : Colors.transparent, borderRadius: BorderRadius.circular(12)),
                 alignment: Alignment.center,
                 child: Text(
-                  period.name.toUpperCase(),
+                  names[period]!,
                   style: TextStyle(
-                    color: isSelected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight),
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    fontSize: 12,
+                    color: selected ? Colors.white : (isDark ? AppTheme.textSecondaryDark : AppTheme.textSecondaryLight),
+                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   ),
                 ),
               ),
@@ -113,125 +141,65 @@ class DashboardScreen extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildSummaryCards(BuildContext context, ExpenseProvider provider) {
-    return Row(
-      children: [
-        Expanded(
-          child: _SummaryCard(
-            title: 'Income',
-            amount: provider.totalIncome,
-            icon: Icons.arrow_downward_rounded,
-            color: AppTheme.accent,
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: _SummaryCard(
-            title: 'Expenses',
-            amount: provider.totalExpense,
-            icon: Icons.arrow_upward_rounded,
-            color: AppTheme.expense,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTransactionList(ExpenseProvider provider) {
-    final txs = provider.transactions.take(5).toList();
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: txs.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final tx = txs[index];
-        final isIncome = tx.type == TransactionType.income;
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: (isIncome ? AppTheme.accent : AppTheme.expense).withAlpha(25),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isIncome ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-                  color: isIncome ? AppTheme.accent : AppTheme.expense,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(tx.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 16)),
-                    const SizedBox(height: 4),
-                    Text(tx.category.name, style: Theme.of(context).textTheme.bodyMedium),
-                  ],
-                ),
-              ),
-              Text(
-                '${isIncome ? '+' : '-'}\$${tx.amount.toStringAsFixed(0)}',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: isIncome ? AppTheme.accent : AppTheme.expense,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 }
 
-class _SummaryCard extends StatelessWidget {
-  final String title;
-  final double amount;
-  final IconData icon;
-  final Color color;
-
-  const _SummaryCard({
-    required this.title,
-    required this.amount,
-    required this.icon,
-    required this.color,
-  });
+class _BalanceCard extends StatelessWidget {
+  final ExpenseProvider provider;
+  const _BalanceCard({required this.provider});
 
   @override
   Widget build(BuildContext context) {
+    final negative = provider.balance < 0;
     return Container(
-      padding: const EdgeInsets.all(20),
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+        gradient: const LinearGradient(colors: [AppTheme.primary, Color(0xFF8E7BFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: color.withAlpha(25),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Text(title, style: Theme.of(context).textTheme.bodyMedium),
-            ],
+          const Text('Balance this period', style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(provider.money(provider.balance),
+                style: TextStyle(color: negative ? const Color(0xFFFFD0D0) : Colors.white, fontSize: 34, fontWeight: FontWeight.bold)),
           ),
-          const SizedBox(height: 16),
-          Text('\$${amount.toStringAsFixed(0)}', style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: 28)),
+          const SizedBox(height: 4),
+          const Text('income − spent − saved', style: TextStyle(color: Colors.white54, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final String title, amount;
+  final IconData icon;
+  final Color color;
+  const _StatCard({required this.title, required this.amount, required this.icon, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(icon, color: color, size: 18),
+            const SizedBox(width: 6),
+            Text(title, style: Theme.of(context).textTheme.bodyMedium),
+          ]),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(amount, style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: 16)),
+          ),
         ],
       ),
     );
