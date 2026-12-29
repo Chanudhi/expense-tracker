@@ -1,30 +1,53 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:expense_tracker/models/transaction.dart';
+import 'package:expense_tracker/providers/expense_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:expense_tracker/main.dart';
+AppTransaction tx(String id, double amt, TransactionCategory c, DateTime d) =>
+    AppTransaction(id: id, title: id, amount: amt, date: d, type: c.type, category: c);
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  // Wednesday 15 Jul 2026
+  final now = DateTime(2026, 7, 15, 12);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  Future<ExpenseProvider> make() async {
+    SharedPreferences.setMockInitialValues({});
+    return ExpenseProvider(await SharedPreferences.getInstance(), clock: () => now);
+  }
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  test('calendar month totals, balance and ordering', () async {
+    final p = await make();
+    await p.addTransaction(tx('a', 5000, TransactionCategory.salary, DateTime(2026, 7, 1)));
+    await p.addTransaction(tx('b', 300, TransactionCategory.food, DateTime(2026, 7, 14)));
+    await p.addTransaction(tx('c', 1000, TransactionCategory.savings, DateTime(2026, 7, 10)));
+    await p.addTransaction(tx('old', 999, TransactionCategory.rent, DateTime(2026, 6, 30)));
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(p.totalIncome, 5000);
+    expect(p.totalExpense, 300);
+    expect(p.totalSavings, 1000);
+    expect(p.balance, 3700);
+    expect(p.transactions.first.id, 'b'); // newest first
+    expect(p.chartBuckets.length, 31);
+  });
+
+  test('weekly period starts on Monday', () async {
+    final p = await make();
+    p.setPeriod(TimePeriod.weekly);
+    expect(p.periodStart, DateTime(2026, 7, 13));
+    await p.addTransaction(tx('sun', 10, TransactionCategory.food, DateTime(2026, 7, 12)));
+    await p.addTransaction(tx('mon', 20, TransactionCategory.food, DateTime(2026, 7, 13)));
+    expect(p.totalExpense, 20);
+  });
+
+  test('data survives a restart', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final p1 = ExpenseProvider(prefs, clock: () => now);
+    await p1.addTransaction(tx('a', 42.5, TransactionCategory.food, DateTime(2026, 7, 2)));
+    await p1.setUserName('Sam');
+
+    final p2 = ExpenseProvider(prefs, clock: () => now);
+    expect(p2.transactions.single.amount, 42.5);
+    expect(p2.userName, 'Sam');
   });
 }

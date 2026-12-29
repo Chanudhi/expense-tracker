@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ThemeProvider with ChangeNotifier {
-  bool _isDarkMode = true;
+  ThemeProvider(this._prefs) : _isDarkMode = _prefs.getBool(_key) ?? true;
+
+  static const _key = 'dark_mode';
+  final SharedPreferences _prefs;
+  bool _isDarkMode;
 
   bool get isDarkMode => _isDarkMode;
 
   void toggleTheme() {
     _isDarkMode = !_isDarkMode;
+    _prefs.setBool(_key, _isDarkMode);
     notifyListeners();
   }
 

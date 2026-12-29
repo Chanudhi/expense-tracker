@@ -1,79 +1,239 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/transaction.dart';
 
 enum TimePeriod { weekly, monthly, annual }
 
+const Map<String, String> kCurrencies = {
+  'Rs': 'Sri Lankan Rupee',
+  '\$': 'US Dollar',
+  '€': 'Euro',
+  '£': 'British Pound',
+  '₹': 'Indian Rupee',
+  'A\$': 'Australian Dollar',
+};
+
+/// Income/expense totals for one point on the chart.
+class ChartBucket {
+  final String label;
+  final double income;
+  final double expense;
+  const ChartBucket(this.label, this.income, this.expense);
+}
+
 class ExpenseProvider with ChangeNotifier {
-  final List<AppTransaction> _transactions = [
-    AppTransaction(id: '1', title: 'Salary', amount: 5000, date: DateTime.now().subtract(const Duration(days: 2)), type: TransactionType.income, category: TransactionCategory.job),
-    AppTransaction(id: '2', title: 'Tuition Classes', amount: 800, date: DateTime.now().subtract(const Duration(days: 4)), type: TransactionType.income, category: TransactionCategory.tuition),
-    AppTransaction(id: '3', title: 'Groceries', amount: 300, date: DateTime.now().subtract(const Duration(days: 1)), type: TransactionType.expense, category: TransactionCategory.food),
-    AppTransaction(id: '4', title: 'Bus Pass', amount: 50, date: DateTime.now().subtract(const Duration(days: 3)), type: TransactionType.expense, category: TransactionCategory.travel),
-    AppTransaction(id: '5', title: 'Student Loan', amount: 1200, date: DateTime.now().subtract(const Duration(days: 5)), type: TransactionType.expense, category: TransactionCategory.loan),
-    AppTransaction(id: '6', title: 'Emergency Fund', amount: 1000, date: DateTime.now().subtract(const Duration(days: 10)), type: TransactionType.income, category: TransactionCategory.savings),
-    AppTransaction(id: '7', title: 'Salary', amount: 5000, date: DateTime.now().subtract(const Duration(days: 35)), type: TransactionType.income, category: TransactionCategory.job),
-    AppTransaction(id: '8', title: 'Rent', amount: 1500, date: DateTime.now().subtract(const Duration(days: 32)), type: TransactionType.expense, category: TransactionCategory.other),
-  ];
+  ExpenseProvider(this._prefs, {DateTime Function()? clock})
+      : _clock = clock ?? DateTime.now {
+    _load();
+  }
 
+  static const _txKey = 'transactions_v1';
+  static const _nameKey = 'user_name';
+  static const _currencyKey = 'currency';
+
+  final SharedPreferences _prefs;
+  final DateTime Function() _clock;
+
+  List<AppTransaction> _transactions = [];
   TimePeriod _selectedPeriod = TimePeriod.monthly;
+  String _userName = '';
+  String _currency = 'Rs';
 
-  List<AppTransaction> get transactions => _transactions;
+  // ---------- state ----------
+
+  /// All transactions, newest first.
+  List<AppTransaction> get transactions => List.unmodifiable(_transactions);
   TimePeriod get selectedPeriod => _selectedPeriod;
+  String get userName => _userName;
+  String get currency => _currency;
+
+  void _load() {
+    _userName = _prefs.getString(_nameKey) ?? '';
+    _currency = _prefs.getString(_currencyKey) ?? 'Rs';
+    final raw = _prefs.getString(_txKey);
+    if (raw != null) {
+      try {
+        _transactions = (jsonDecode(raw) as List)
+            .map(AppTransaction.tryFromJson)
+            .whereType<AppTransaction>()
+            .toList();
+        _sort();
+      } catch (e) {
+        debugPrint('Could not read saved transactions: $e');
+      }
+    }
+  }
+
+  void _sort() => _transactions.sort((a, b) => b.date.compareTo(a.date));
+
+  Future<void> _saveTransactions() => _prefs.setString(
+      _txKey, jsonEncode(_transactions.map((t) => t.toJson()).toList()));
+
+  // ---------- changes ----------
 
   void setPeriod(TimePeriod period) {
     _selectedPeriod = period;
     notifyListeners();
   }
 
-  void addTransaction(AppTransaction tx) async {
+  Future<void> addTransaction(AppTransaction tx) async {
     _transactions.add(tx);
+    _sort();
     notifyListeners();
-    
-    try {
-      if (Firebase.apps.isNotEmpty) {
-        await FirebaseFirestore.instance.collection('transactions').doc(tx.id).set({
-          'title': tx.title,
-          'amount': tx.amount,
-          'date': tx.date.toIso8601String(),
-          'type': tx.type.name,
-          'category': tx.category.name,
-        });
-      }
-    } catch (e) {
-      debugPrint('Failed to save to Firestore: $e');
+    await _saveTransactions();
+  }
+
+  Future<void> deleteTransaction(String id) async {
+    _transactions.removeWhere((t) => t.id == id);
+    notifyListeners();
+    await _saveTransactions();
+  }
+
+  Future<void> clearAll() async {
+    _transactions.clear();
+    notifyListeners();
+    await _saveTransactions();
+  }
+
+  Future<void> setUserName(String name) async {
+    _userName = name.trim();
+    notifyListeners();
+    await _prefs.setString(_nameKey, _userName);
+  }
+
+  Future<void> setCurrency(String symbol) async {
+    _currency = symbol;
+    notifyListeners();
+    await _prefs.setString(_currencyKey, symbol);
+  }
+
+  // ---------- formatting ----------
+
+  String money(double amount) =>
+      NumberFormat.currency(symbol: '$_currency ', decimalDigits: 2).format(amount);
+
+  // ---------- periods (calendar based) ----------
+
+  DateTime get _today {
+    final n = _clock();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  /// Start (inclusive) of the selected period: this week (Mon), month or year.
+  DateTime get periodStart {
+    final t = _today;
+    switch (_selectedPeriod) {
+      case TimePeriod.weekly:
+        return t.subtract(Duration(days: t.weekday - 1));
+      case TimePeriod.monthly:
+        return DateTime(t.year, t.month);
+      case TimePeriod.annual:
+        return DateTime(t.year);
     }
   }
 
-  List<AppTransaction> get _filteredTransactions {
-    final now = DateTime.now();
-    return _transactions.where((tx) {
-      if (_selectedPeriod == TimePeriod.weekly) {
-        return now.difference(tx.date).inDays <= 7;
-      } else if (_selectedPeriod == TimePeriod.monthly) {
-        return now.difference(tx.date).inDays <= 30;
-      } else {
-        return now.difference(tx.date).inDays <= 365;
-      }
-    }).toList();
+  /// End (exclusive) of the selected period.
+  DateTime get periodEnd {
+    final s = periodStart;
+    switch (_selectedPeriod) {
+      case TimePeriod.weekly:
+        return DateTime(s.year, s.month, s.day + 7);
+      case TimePeriod.monthly:
+        return DateTime(s.year, s.month + 1);
+      case TimePeriod.annual:
+        return DateTime(s.year + 1);
+    }
   }
 
-  double get totalIncome {
-    return _filteredTransactions
-        .where((tx) => tx.type == TransactionType.income && tx.category != TransactionCategory.savings)
-        .fold(0.0, (acc, tx) => acc + tx.amount);
+  String get periodLabel {
+    final s = periodStart;
+    switch (_selectedPeriod) {
+      case TimePeriod.weekly:
+        final e = periodEnd.subtract(const Duration(days: 1));
+        return '${DateFormat('d MMM').format(s)} – ${DateFormat('d MMM').format(e)}';
+      case TimePeriod.monthly:
+        return DateFormat('MMMM yyyy').format(s);
+      case TimePeriod.annual:
+        return '${s.year}';
+    }
   }
 
-  double get totalExpense {
-    return _filteredTransactions
-        .where((tx) => tx.type == TransactionType.expense)
-        .fold(0.0, (acc, tx) => acc + tx.amount);
+  List<AppTransaction> get periodTransactions {
+    final s = periodStart, e = periodEnd;
+    return _transactions
+        .where((t) => !t.date.isBefore(s) && t.date.isBefore(e))
+        .toList();
   }
 
-  double get totalSavings {
-    return _filteredTransactions
-        .where((tx) => tx.category == TransactionCategory.savings)
-        .fold(0.0, (acc, tx) => acc + tx.amount);
+  double _sum(TransactionType type) => periodTransactions
+      .where((t) => t.type == type)
+      .fold(0.0, (a, t) => a + t.amount);
+
+  double get totalIncome => _sum(TransactionType.income);
+  double get totalExpense => _sum(TransactionType.expense);
+  double get totalSavings => _sum(TransactionType.savings);
+
+  /// Cash left over this period: earned − spent − moved to savings.
+  double get balance => totalIncome - totalExpense - totalSavings;
+
+  // ---------- chart data ----------
+
+  List<ChartBucket> get chartBuckets {
+    final s = periodStart;
+    late int count;
+    late int Function(DateTime) indexOf;
+    late String Function(int) label;
+    switch (_selectedPeriod) {
+      case TimePeriod.weekly:
+        count = 7;
+        indexOf = (d) => d.weekday - 1;
+        label = (i) => DateFormat('E').format(s.add(Duration(days: i)));
+      case TimePeriod.monthly:
+        count = DateUtils.getDaysInMonth(s.year, s.month);
+        indexOf = (d) => d.day - 1;
+        label = (i) => '${i + 1}';
+      case TimePeriod.annual:
+        count = 12;
+        indexOf = (d) => d.month - 1;
+        label = (i) => DateFormat('MMM').format(DateTime(s.year, i + 1));
+    }
+    final income = List<double>.filled(count, 0);
+    final expense = List<double>.filled(count, 0);
+    for (final t in periodTransactions) {
+      final i = indexOf(t.date);
+      if (t.type == TransactionType.income) income[i] += t.amount;
+      if (t.type == TransactionType.expense) expense[i] += t.amount;
+    }
+    return List.generate(count, (i) => ChartBucket(label(i), income[i], expense[i]));
+  }
+
+  /// Expense total per category for the selected period, largest first.
+  List<MapEntry<TransactionCategory, double>> get expenseByCategory {
+    final map = <TransactionCategory, double>{};
+    for (final t in periodTransactions.where((t) => t.type == TransactionType.expense)) {
+      map[t.category] = (map[t.category] ?? 0) + t.amount;
+    }
+    return map.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  }
+
+  // ---------- export ----------
+
+  String toCsv() {
+    String esc(String v) => '"${v.replaceAll('"', '""')}"';
+    final rows = ['date,type,category,title,amount'];
+    for (final t in _transactions) {
+      rows.add([
+        DateFormat('yyyy-MM-dd').format(t.date),
+        t.type.name,
+        t.category.label,
+        esc(t.title),
+        t.amount.toStringAsFixed(2),
+      ].join(','));
+    }
+    return rows.join('\n');
   }
 }
