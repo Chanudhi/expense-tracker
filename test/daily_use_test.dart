@@ -9,6 +9,7 @@ AppTransaction tx(String id, double amt, DateTime d, {TransactionCategory c = Tr
 
 void main() {
   group('goals', goalTests);
+  group('custom categories', customCategoryTests);
   late DateTime now;
   late SharedPreferences prefs;
   ExpenseProvider make() => ExpenseProvider(prefs, clock: () => now);
@@ -199,5 +200,79 @@ void goalTests() {
     expect(q.transactions.length, 1);
     await q.clearAll();
     expect(make().goals, isEmpty);
+  });
+}
+
+void customCategoryTests() {
+  late DateTime now;
+  late SharedPreferences prefs;
+  ExpenseProvider make() => ExpenseProvider(prefs, clock: () => now);
+
+  setUp(() async {
+    now = DateTime(2026, 7, 15, 12);
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
+
+  AppTransaction coffee(String id, double amt) => AppTransaction(
+      id: id, title: 'Latte', amount: amt, date: now, type: TransactionType.expense,
+      category: TransactionCategory.other, customLabel: 'Coffee', customIcon: 0);
+
+  test('custom categories can be added, are validated, and persist', () async {
+    final p = make();
+    expect(await p.addCustomCategory('  Coffee ', TransactionType.expense, 0), isNotNull);
+    expect(await p.addCustomCategory('coffee', TransactionType.expense, 1), isNull); // duplicate
+    expect(await p.addCustomCategory('Food', TransactionType.expense, 1), isNull); // built-in name
+    expect(await p.addCustomCategory('', TransactionType.expense, 1), isNull);
+    expect(await p.addCustomCategory('x' * 40, TransactionType.expense, 1), isNull);
+    expect(await p.addCustomCategory('Coffee', TransactionType.income, 2), isNotNull); // other type is fine
+    expect(make().customFor(TransactionType.expense).single.name, 'Coffee');
+  });
+
+  test('custom spending shows under its own name, but counts as Other for totals', () async {
+    final p = make();
+    await p.addTransaction(coffee('1', 300));
+    await p.addTransaction(AppTransaction(id: '2', title: 'x', amount: 700, date: now, type: TransactionType.expense, category: TransactionCategory.other));
+    final byName = {for (final e in p.expenseByCategory) e.key: e.value};
+    expect(byName['Coffee'], 300);
+    expect(byName['Other'], 700);
+    expect(p.totalExpense, 1000);
+    final t = make().transactions.firstWhere((t) => t.id == '1');
+    expect(t.categoryLabel, 'Coffee');
+  });
+
+  test('picking a built-in category on edit drops the custom tag; other edits keep it', () {
+    final t = coffee('1', 5);
+    expect(t.copyWith(amount: 9).categoryLabel, 'Coffee');
+    expect(t.copyWith(category: TransactionCategory.food).categoryLabel, 'Food');
+  });
+
+  test('removing a category keeps past transactions labelled; backup keeps both', () async {
+    final p = make();
+    final c = (await p.addCustomCategory('Coffee', TransactionType.expense, 0))!;
+    await p.addTransaction(coffee('1', 300));
+    final backup = p.toBackupJson();
+    await p.removeCustomCategory(c);
+    expect(p.customCategories, isEmpty);
+    expect(p.transactions.single.categoryLabel, 'Coffee');
+
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    final q = make();
+    await q.restoreFromBackup(backup);
+    expect(q.customCategories.single.name, 'Coffee');
+    expect(q.transactions.single.categoryLabel, 'Coffee');
+    await q.clearAll();
+    expect(make().customCategories, isEmpty);
+  });
+
+  test('a repeating payment keeps its custom category', () async {
+    final p = make();
+    await p.addRecurring(RecurringRule(
+        id: 'g', title: 'Gym', amount: 2000, category: TransactionCategory.other, day: 1,
+        lastMonth: RecurringRule.monthIndex(DateTime(2026, 6, 1)), customLabel: 'Fitness', customIcon: 1));
+    p.processRecurring();
+    expect(p.transactions.single.categoryLabel, 'Fitness');
+    expect(make().recurringRules.single.customLabel, 'Fitness');
   });
 }

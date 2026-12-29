@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/transaction.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
 import '../widgets/anim.dart';
@@ -61,7 +62,7 @@ class RecurringScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(color: color.withAlpha(25), shape: BoxShape.circle),
-                          child: Icon(r.category.icon, color: color),
+                          child: Icon(r.customLabel != null && r.customIcon != null ? kCategoryIcons[r.customIcon!.clamp(0, kCategoryIcons.length - 1)] : r.category.icon, color: color),
                         ),
                         const SizedBox(width: 16),
                         Expanded(

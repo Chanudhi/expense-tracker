@@ -159,7 +159,7 @@ class CategoryPieChart extends StatelessWidget {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(width: 10, height: 10, decoration: BoxDecoration(color: _categoryColor(i), shape: BoxShape.circle)),
                 const SizedBox(width: 6),
-                Text('${data[i].key.label} · ${provider.money(data[i].value)}',
+                Text('${data[i].key} · ${provider.money(data[i].value)}',
                     style: TextStyle(color: textColor, fontSize: 12)),
               ]),
           ],

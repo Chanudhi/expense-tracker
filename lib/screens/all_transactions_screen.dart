@@ -22,7 +22,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     final q = _query.toLowerCase();
     final list = all.where((t) {
       if (_type != null && t.type != _type) return false;
-      return q.isEmpty || t.title.toLowerCase().contains(q) || t.category.label.toLowerCase().contains(q) || t.note.toLowerCase().contains(q);
+      return q.isEmpty || t.title.toLowerCase().contains(q) || t.categoryLabel.toLowerCase().contains(q) || t.note.toLowerCase().contains(q);
     }).toList();
 
     return Scaffold(

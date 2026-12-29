@@ -14,6 +14,10 @@ class RecurringRule {
   /// The last month (as year*12+month) that already has its transaction.
   final int lastMonth;
 
+  /// Custom category tag, if the original transaction used one.
+  final String? customLabel;
+  final int? customIcon;
+
   const RecurringRule({
     required this.id,
     required this.title,
@@ -21,12 +25,14 @@ class RecurringRule {
     required this.category,
     required this.day,
     required this.lastMonth,
+    this.customLabel,
+    this.customIcon,
   });
 
   static int monthIndex(DateTime d) => d.year * 12 + (d.month - 1);
 
   RecurringRule withLastMonth(int m) =>
-      RecurringRule(id: id, title: title, amount: amount, category: category, day: day, lastMonth: m);
+      RecurringRule(id: id, title: title, amount: amount, category: category, day: day, lastMonth: m, customLabel: customLabel, customIcon: customIcon);
 
   /// Due date inside month index [m].
   DateTime dueIn(int m) {
@@ -42,6 +48,8 @@ class RecurringRule {
         'category': category.name,
         'day': day,
         'lastMonth': lastMonth,
+        if (customLabel != null) 'customLabel': customLabel,
+        if (customIcon != null) 'customIcon': customIcon,
       };
 
   static RecurringRule? tryFromJson(Object? raw) {
@@ -57,6 +65,8 @@ class RecurringRule {
         category: TransactionCategory.values.byName(m['category'] as String),
         day: day,
         lastMonth: m['lastMonth'] as int,
+        customLabel: m['customLabel'] as String?,
+        customIcon: m['customIcon'] as int?,
       );
     } catch (_) {
       return null;

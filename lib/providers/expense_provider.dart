@@ -42,6 +42,7 @@ class ExpenseProvider with ChangeNotifier {
   static const _recurringKey = 'recurring_v1';
   static const _onboardedKey = 'onboarded';
   static const _goalsKey = 'goals_v1';
+  static const _customKey = 'custom_categories_v1';
 
   final SharedPreferences _prefs;
   final DateTime Function() _clock;
@@ -53,6 +54,7 @@ class ExpenseProvider with ChangeNotifier {
   Map<TransactionCategory, double> _budgets = {};
   List<RecurringRule> _rules = [];
   List<SavingsGoal> _goals = [];
+  List<CustomCategory> _custom = [];
 
   // ---------- state ----------
 
@@ -110,6 +112,14 @@ class ExpenseProvider with ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Could not read goals: $e');
+    }
+    try {
+      final c = _prefs.getString(_customKey);
+      if (c != null) {
+        _custom = (jsonDecode(c) as List).map(CustomCategory.tryFromJson).whereType<CustomCategory>().toList();
+      }
+    } catch (e) {
+      debugPrint('Could not read custom categories: $e');
     }
     final raw = _prefs.getString(_txKey);
     if (raw != null) {
@@ -201,6 +211,8 @@ class ExpenseProvider with ChangeNotifier {
             type: rule.category.type,
             category: rule.category,
             recurringId: rule.id,
+            customLabel: rule.customLabel,
+            customIcon: rule.customIcon,
           ));
           created++;
         }
@@ -268,6 +280,37 @@ class ExpenseProvider with ChangeNotifier {
     await _saveGoals();
   }
 
+  // ---------- custom categories ----------
+
+  List<CustomCategory> get customCategories => List.unmodifiable(_custom);
+
+  List<CustomCategory> customFor(TransactionType type) => _custom.where((c) => c.type == type).toList();
+
+  Future<void> _saveCustom() => _prefs.setString(_customKey, jsonEncode(_custom.map((c) => c.toJson()).toList()));
+
+  /// Returns the new category, or null if the name is empty or already used
+  /// (by a built-in or one of yours) for that type.
+  Future<CustomCategory?> addCustomCategory(String name, TransactionType type, int iconIndex) async {
+    final n = name.trim();
+    if (n.isEmpty || n.length > 24) return null;
+    final lower = n.toLowerCase();
+    final taken = TransactionCategory.forType(type).any((c) => c.label.toLowerCase() == lower) ||
+        _custom.any((c) => c.type == type && c.name.toLowerCase() == lower);
+    if (taken) return null;
+    final cat = CustomCategory(name: n, type: type, iconIndex: iconIndex);
+    _custom.add(cat);
+    notifyListeners();
+    await _saveCustom();
+    return cat;
+  }
+
+  /// Existing transactions keep their label; it just stops being offered.
+  Future<void> removeCustomCategory(CustomCategory c) async {
+    _custom.removeWhere((x) => x.type == c.type && x.name == c.name);
+    notifyListeners();
+    await _saveCustom();
+  }
+
   // ---------- backup & restore ----------
 
   static const _backupApp = 'pennyfox';
@@ -282,6 +325,7 @@ class ExpenseProvider with ChangeNotifier {
         'budgets': {for (final e in _budgets.entries) e.key.name: e.value},
         'recurring': _rules.map((r) => r.toJson()).toList(),
         'goals': _goals.map((g) => g.toJson()).toList(),
+        'customCategories': _custom.map((c) => c.toJson()).toList(),
         'transactions': _transactions.map((t) => t.toJson()).toList(),
       });
 
@@ -307,6 +351,7 @@ class ExpenseProvider with ChangeNotifier {
     }
     final rules = ((data['recurring'] as List?) ?? const []).map(RecurringRule.tryFromJson).whereType<RecurringRule>().toList();
     final goals = ((data['goals'] as List?) ?? const []).map(SavingsGoal.tryFromJson).whereType<SavingsGoal>().toList();
+    final custom = ((data['customCategories'] as List?) ?? const []).map(CustomCategory.tryFromJson).whereType<CustomCategory>().toList();
     final budgets = <TransactionCategory, double>{};
     try {
       for (final e in ((data['budgets'] as Map?) ?? const {}).entries) {
@@ -322,6 +367,7 @@ class ExpenseProvider with ChangeNotifier {
     _sort();
     _rules = rules;
     _goals = goals;
+    _custom = custom;
     _budgets = budgets;
     final name = data['name'];
     if (name is String) _userName = name.trim();
@@ -332,6 +378,7 @@ class ExpenseProvider with ChangeNotifier {
       _saveTransactions(),
       _saveRules(),
       _saveGoals(),
+      _saveCustom(),
       _prefs.setString(_budgetsKey, jsonEncode({for (final e in _budgets.entries) e.key.name: e.value})),
       _prefs.setString(_nameKey, _userName),
       _prefs.setString(_currencyKey, _currency),
@@ -361,6 +408,8 @@ class ExpenseProvider with ChangeNotifier {
     await _prefs.remove(_recurringKey);
     _goals.clear();
     await _prefs.remove(_goalsKey);
+    _custom.clear();
+    await _prefs.remove(_customKey);
     notifyListeners();
     await _saveTransactions();
   }
@@ -491,10 +540,11 @@ class ExpenseProvider with ChangeNotifier {
   }
 
   /// Expense total per category for the selected period, largest first.
-  List<MapEntry<TransactionCategory, double>> get expenseByCategory {
-    final map = <TransactionCategory, double>{};
+  /// Spending per category name (your own categories get their own slice).
+  List<MapEntry<String, double>> get expenseByCategory {
+    final map = <String, double>{};
     for (final t in periodTransactions.where((t) => t.type == TransactionType.expense)) {
-      map[t.category] = (map[t.category] ?? 0) + t.amount;
+      map[t.categoryLabel] = (map[t.categoryLabel] ?? 0) + t.amount;
     }
     return map.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   }
@@ -508,7 +558,7 @@ class ExpenseProvider with ChangeNotifier {
       rows.add([
         DateFormat('yyyy-MM-dd').format(t.date),
         t.type.name,
-        t.category.label,
+        t.categoryLabel,
         esc(t.title),
         t.amount.toStringAsFixed(2),
       ].join(','));

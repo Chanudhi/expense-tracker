@@ -58,7 +58,7 @@ class TransactionTile extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(color: color.withAlpha(25), shape: BoxShape.circle),
-                  child: Icon(tx.category.icon, color: color),
+                  child: Icon(tx.categoryIcon, color: color),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -73,7 +73,7 @@ class TransactionTile extends StatelessWidget {
                           const SizedBox(width: 4),
                         ],
                         Flexible(
-                          child: Text('${tx.category.label} · ${DateFormat('d MMM').format(tx.date)}',
+                          child: Text('${tx.categoryLabel} · ${DateFormat('d MMM').format(tx.date)}',
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium),
                         ),
                       ]),
