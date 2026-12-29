@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
 import '../widgets/dashboard_chart.dart';
+import '../widgets/fox_mascot.dart';
 import '../widgets/transaction_tile.dart';
 import 'all_transactions_screen.dart';
 
@@ -33,6 +34,8 @@ class DashboardScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _FoxCard(provider: provider),
+              const SizedBox(height: 16),
               _PeriodSelector(provider: provider),
               const SizedBox(height: 8),
               Center(child: Text(provider.periodLabel, style: Theme.of(context).textTheme.bodyMedium)),
@@ -202,6 +205,63 @@ class _StatCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The fox greets you and reacts to how the period is going.
+class _FoxCard extends StatelessWidget {
+  final ExpenseProvider provider;
+  const _FoxCard({required this.provider});
+
+  (FoxMood, String) _message() {
+    final name = provider.userName.isEmpty ? '' : ' ${provider.userName}';
+    final income = provider.totalIncome;
+    final spent = provider.totalExpense;
+    final word = switch (provider.selectedPeriod) {
+      TimePeriod.weekly => 'week',
+      TimePeriod.monthly => 'month',
+      TimePeriod.annual => 'year',
+    };
+    if (provider.transactions.isEmpty) {
+      return (FoxMood.happy, 'Hi$name! Tap Add to record your first transaction.');
+    }
+    if (provider.balance < 0) {
+      return (FoxMood.worried, 'Careful$name, you are over by ${provider.money(-provider.balance)} this $word.');
+    }
+    if (income > 0 && spent > income * 0.8) {
+      return (FoxMood.worried, "You've already spent ${(spent / income * 100).round()}% of your income this $word.");
+    }
+    if (income == 0 && spent == 0) {
+      return (FoxMood.happy, 'A fresh $word$name! Nothing recorded yet.');
+    }
+    return (FoxMood.happy, 'Nice$name! You still have ${provider.money(provider.balance)} this $word.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (mood, text) = _message();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        FoxMascot(size: 120, mood: mood),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(6),
+                topRight: Radius.circular(20),
+                bottomLeft: Radius.circular(20),
+                bottomRight: Radius.circular(20),
+              ),
+            ),
+            child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 15)),
+          ),
+        ),
+      ],
     );
   }
 }

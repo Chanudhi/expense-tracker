@@ -4,6 +4,7 @@ import 'package:iconsax/iconsax.dart';
 import 'package:provider/provider.dart';
 import '../providers/expense_provider.dart';
 import '../theme.dart';
+import '../widgets/fox_mascot.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -84,13 +85,7 @@ class ProfileScreen extends StatelessWidget {
             GestureDetector(
               onTap: () => _editName(context, p),
               child: Column(children: [
-                CircleAvatar(
-                  radius: 50,
-                  backgroundColor: AppTheme.primary.withAlpha(50),
-                  child: p.userName.isEmpty
-                      ? const Icon(Iconsax.user, size: 40, color: AppTheme.primary)
-                      : Text(p.userName[0].toUpperCase(), style: const TextStyle(fontSize: 40, color: AppTheme.primary, fontWeight: FontWeight.bold)),
-                ),
+                const FoxMascot(size: 160),
                 const SizedBox(height: 16),
                 Text(name, style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: 24)),
                 const SizedBox(height: 4),
